@@ -1,7 +1,6 @@
 ---
-import { Image } from "astro:assets";
+import Avatar from "../components/Avatar.astro";
 import Base from "../layouts/Base.astro";
-import pfp from "../assets/pfp.png";
 import { projects } from "../lib/content";
 import { t, routes, type Lang } from "../i18n";
 
@@ -21,12 +20,12 @@ const sections = (["experience", "education"] as const).map((k) => ({ title: tr[
 <Base title={tr.aboutTitle} description={tr.aboutDesc}>
   <div class="wrap page">
     <p class="kicker pixel">{tr.hotspots.board.hint}</p>
-    <div class="board">
-      <Image src={pfp} alt={tr.photoAlt} width={320} class="pfp" />
-      <div class="text">
-        <h1>{tr.aboutTitle}</h1>
-        {tr.aboutP.map((p) => <p set:html={p} />)}
-      </div>
+    <div class="text">
+      <h1>
+        {tr.aboutTitle}
+        <Avatar size={32} />
+      </h1>
+      {tr.aboutP.map((p) => <p set:html={p} />)}
     </div>
 
     <section class="cv now" aria-labelledby="now">
@@ -78,32 +77,15 @@ const sections = (["experience", "education"] as const).map((k) => ({ title: tr[
     margin: 0 0 0.75rem;
     color: var(--accent-2);
   }
-  .board {
-    display: grid;
-    grid-template-columns: 220px 1fr;
-    gap: 2rem;
-    align-items: start;
-    padding: 1.5rem;
-    background: var(--surface);
-    border: 6px solid #8a5a3c;
-    border-radius: 6px;
-    box-shadow: inset 0 -6px 0 var(--surface-2);
-  }
-  .pfp {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 3 / 4;
-    object-fit: cover;
-    border-radius: 4px;
-    rotate: -2deg;
-    box-shadow: 4px 4px 0 var(--line);
-  }
   h1 {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
     margin: 0 0 0.75rem;
     font-size: clamp(2rem, 5vw, 2.6rem);
   }
   .text p {
-    max-width: 60ch;
+    max-width: var(--measure);
   }
   .cv {
     margin-top: 3rem;
@@ -188,13 +170,5 @@ const sections = (["experience", "education"] as const).map((k) => ({ title: tr[
   }
   .now-grid dd :global(b) {
     color: var(--accent);
-  }
-  @media (max-width: 640px) {
-    .board {
-      grid-template-columns: 1fr;
-    }
-    .pfp {
-      max-width: 200px;
-    }
   }
 </style>

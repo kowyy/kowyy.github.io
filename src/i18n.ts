@@ -100,7 +100,6 @@ const es = {
   // sobre mí
   aboutDesc: "Quién soy, qué estudio y dónde estoy haciendo las prácticas.",
   aboutTitle: "Sobre mí",
-  photoAlt: "Foto de Adam",
   aboutP: [
     "Soy Adam Kowalczyk Holtsova. Estudio el Grado en Ingeniería Informática (bilingüe) en la Universidad Carlos III de Madrid y soy <b>estudiante en prácticas en Repsol</b>.",
     "Este portfolio es donde documento mis proyectos para aprender más de ellos: cómo están montados, qué decisiones tomé y qué haría distinto. También guardo aquí mis apuntes.",
@@ -192,7 +191,6 @@ const en: Dict = {
   toc: "Contents",
   aboutDesc: "Who I am, what I study and where I'm interning.",
   aboutTitle: "About me",
-  photoAlt: "Photo of Adam",
   aboutP: [
     "I'm Adam Kowalczyk Holtsova. I study Computer Engineering (bilingual degree) at Universidad Carlos III de Madrid and I'm currently working as an <b>intern at Repsol</b>.",
     "This portfolio is where I document my projects to learn more from them: how they're built, which decisions I made and what I'd do differently. I also keep my notes here.",
