@@ -1,0 +1,28 @@
+---
+// Icono de la web (8 × 8 píxeles): se usa en la cabecera y en el retrato de
+// "Hola, soy Adam". public/favicon.svg es una copia: si cambias el dibujo,
+// cámbialo también allí.
+interface Props {
+  size?: number;
+}
+const { size = 22 } = Astro.props;
+---
+
+<svg class="avatar" viewBox="0 0 8 8" width={size} height={size} aria-hidden="true" shape-rendering="crispEdges">
+  <rect x="1" y="0" width="6" height="1" fill="#e8c56a" />
+  <rect x="0" y="1" width="8" height="2" fill="#e8c56a" />
+  <rect x="2" y="0" width="2" height="1" fill="#f8e6a8" />
+  <rect x="1" y="3" width="6" height="3" fill="#f0c39b" />
+  <rect x="0" y="3" width="1" height="3" fill="#b88f3a" />
+  <rect x="7" y="3" width="1" height="3" fill="#b88f3a" />
+  <rect x="2" y="4" width="1" height="1" fill="#4f9be8" />
+  <rect x="5" y="4" width="1" height="1" fill="#4f9be8" />
+  <rect x="0" y="6" width="8" height="2" fill="#26252c" />
+</svg>
+
+<style>
+  .avatar {
+    display: block;
+    image-rendering: pixelated;
+  }
+</style>

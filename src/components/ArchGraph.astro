@@ -1,0 +1,383 @@
+---
+// Grafo de arquitectura interactivo (D3 force). Reutilizable desde cualquier MDX:
+//   <ArchGraph groups={...} nodes={...} links={...} />
+// D3 solo se descarga cuando el grafo entra en pantalla.
+export type Group = { id: string; label: string; color: string };
+export type Node = { id: string; label: string; group: string; info?: string; size?: number };
+export type Link = { source: string; target: string; label?: string };
+
+interface Props {
+  groups: Group[];
+  nodes: Node[];
+  links: Link[];
+  caption?: string;
+  height?: number;
+}
+const { groups, nodes, links, caption, height = 520 } = Astro.props;
+const data = JSON.stringify({ groups, nodes, links });
+---
+
+<figure class="arch" data-arch={data} style={`--h:${height}px`}>
+  <div class="legend" role="group" aria-label="Capas">
+    {
+      groups.map((g) => (
+        <button type="button" class="chip" data-group={g.id} aria-pressed="true" style={`--c:${g.color}`}>
+          <i />
+          {g.label}
+        </button>
+      ))
+    }
+  </div>
+  <div class="stage">
+    <svg role="img" aria-label={caption ?? "Grafo de arquitectura"}></svg>
+    <aside class="panel" data-panel hidden>
+      <button type="button" class="close" data-close aria-label="Cerrar">×</button>
+      <p class="g" data-g></p>
+      <h4 data-title></h4>
+      <p data-info></p>
+      <p class="rel" data-rel></p>
+    </aside>
+    <p class="help">Arrastra los nodos · rueda o pellizco para hacer zoom · pulsa un nodo para ver qué hace</p>
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+  <noscript>
+    <ul>{nodes.map((n) => <li><b>{n.label}</b>{n.info && `: ${n.info}`}</li>)}</ul>
+  </noscript>
+</figure>
+
+<script>
+  type G = { id: string; label: string; color: string };
+  type N = { id: string; label: string; group: string; info?: string; size?: number; x?: number; y?: number; fx?: number | null; fy?: number | null };
+  type L = { source: string | N; target: string | N; label?: string };
+
+  async function mount(fig: HTMLElement) {
+    const [{ forceSimulation, forceLink, forceManyBody, forceX, forceY }, { select }, { drag }, { zoom }] =
+      await Promise.all([import("d3-force"), import("d3-selection"), import("d3-drag"), import("d3-zoom")]);
+    const { groups, nodes, links } = JSON.parse(fig.dataset.arch!) as { groups: G[]; nodes: N[]; links: L[] };
+    const color = new Map(groups.map((g) => [g.id, g.color]));
+    const gLabel = new Map(groups.map((g) => [g.id, g.label]));
+    const order = new Map(groups.map((g, i) => [g.id, i]));
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const svgEl = fig.querySelector("svg")!;
+    const w = svgEl.clientWidth || 800;
+    const h = svgEl.clientHeight || 520;
+    const svg = select(svgEl).attr("viewBox", `0 0 ${w} ${h}`);
+    const root = svg.append("g");
+    svg.call(
+      zoom<SVGSVGElement, unknown>()
+        .scaleExtent([0.4, 3])
+        .on("zoom", (e) => root.attr("transform", e.transform)),
+    );
+
+    // Las capas se colocan en bandas horizontales: arriba la interfaz, abajo los datos.
+    const bands = groups.length;
+    const bandY = (g: string) => ((order.get(g)! + 0.5) / bands) * h;
+
+    const link = root
+      .append("g")
+      .attr("class", "links")
+      .selectAll("line")
+      .data(links)
+      .join("line");
+
+    const node = root
+      .append("g")
+      .selectAll<SVGGElement, N>("g")
+      .data(nodes)
+      .join("g")
+      .attr("class", "node")
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (d) => `${d.label}: ${d.info ?? ""}`);
+    node
+      .append("rect")
+      .attr("width", (d) => d.label.length * 7.2 + 18)
+      .attr("height", 24)
+      .attr("x", (d) => -(d.label.length * 7.2 + 18) / 2)
+      .attr("y", -12)
+      .attr("rx", 3)
+      .attr("fill", (d) => color.get(d.group)!);
+    node
+      .append("text")
+      .attr("text-anchor", "middle")
+      .attr("dy", "0.35em")
+      .text((d) => d.label);
+
+    const half = (d: N) => (d.label.length * 7.2 + 18) / 2;
+    // Colisión entre rectángulos (no círculos), con margen: separa las etiquetas
+    // por el eje en el que menos se solapan.
+    const GAP_X = 14, GAP_Y = 16;
+    const rectCollide = (alpha: number) => {
+      for (let i = 0; i < nodes.length; i++)
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i], b = nodes[j];
+          const dx = b.x! - a.x!, dy = b.y! - a.y!;
+          const ox = half(a) + half(b) + GAP_X - Math.abs(dx);
+          const oy = 24 + GAP_Y - Math.abs(dy);
+          if (ox <= 0 || oy <= 0) continue;
+          const k = 0.5 * Math.min(1, alpha * 4 + 0.3);
+          if (ox / (half(a) + half(b)) < oy / 24) {
+            const m = ox * k * (dx < 0 ? -1 : 1);
+            a.x! -= m;
+            b.x! += m;
+          } else {
+            const m = oy * k * (dy < 0 ? -1 : 1);
+            a.y! -= m;
+            b.y! += m;
+          }
+        }
+    };
+    const sim = forceSimulation<N>(nodes)
+      .force("link", forceLink<N, any>(links).id((d: N) => d.id).distance(90).strength(0.15))
+      .force("charge", forceManyBody().strength(-320))
+      .force("collide", rectCollide as any)
+      .force("x", forceX(w / 2).strength(0.03))
+      .force("y", forceY<N>((d) => bandY(d.group)).strength(0.18))
+      .stop();
+
+    // Mantener cada nodo dentro del marco
+    const clamp = () => {
+      for (const d of nodes) {
+        d.x = Math.max(half(d) + 4, Math.min(w - half(d) - 4, d.x!));
+        d.y = Math.max(18, Math.min(h - 44, d.y!)); // abajo queda la ayuda
+      }
+    };
+    const tick = () => {
+      clamp();
+      link
+        .attr("x1", (d: any) => d.source.x)
+        .attr("y1", (d: any) => d.source.y)
+        .attr("x2", (d: any) => d.target.x)
+        .attr("y2", (d: any) => d.target.y);
+      node.attr("transform", (d) => `translate(${d.x},${d.y})`);
+    };
+    // Se calcula la posición final antes de pintar: nada sale volando al cargar.
+    nodes.forEach((d, i) => {
+      d.x = w / 2 + Math.cos(i * 2.4) * w * 0.3;
+      d.y = bandY(d.group);
+    });
+    for (let i = 0; i < 500; i++) {
+      sim.tick();
+      clamp();
+    }
+    // pasadas finales solo de colisión, ya con el marco aplicado
+    for (let i = 0; i < 60; i++) {
+      rectCollide(0.2);
+      clamp();
+    }
+    tick();
+    sim.on("tick", tick);
+
+    node.call(
+      drag<SVGGElement, N>()
+        .on("start", (e, d) => {
+          if (!e.active && !reduced) sim.alphaTarget(0.2).restart();
+          d.fx = d.x;
+          d.fy = d.y;
+        })
+        .on("drag", (e, d) => {
+          d.fx = e.x;
+          d.fy = e.y;
+        })
+        .on("end", (e, d) => {
+          if (!e.active) sim.alphaTarget(0);
+          d.fx = null;
+          d.fy = null;
+        }),
+    );
+
+    // Resaltar vecinos y panel de detalle
+    const id = (x: string | N) => (typeof x === "string" ? x : x.id);
+    const neighbours = (n: N) =>
+      new Set(links.flatMap((l) => (id(l.source) === n.id ? [id(l.target)] : id(l.target) === n.id ? [id(l.source)] : [])));
+    let pinned: N | null = null;
+    const focus = (n: N | null) => {
+      const nb = n ? neighbours(n) : null;
+      node.classed("dim", (d) => !!n && d.id !== n.id && !nb!.has(d.id));
+      link.classed("hot", (l) => !!n && (id(l.source) === n.id || id(l.target) === n.id));
+      link.classed("dim", (l) => !!n && id(l.source) !== n.id && id(l.target) !== n.id);
+    };
+    const panel = fig.querySelector<HTMLElement>("[data-panel]")!;
+    const show = (n: N | null) => {
+      pinned = n;
+      focus(n);
+      panel.hidden = !n;
+      if (!n) return;
+      panel.style.setProperty("--c", color.get(n.group)!);
+      panel.querySelector("[data-g]")!.textContent = gLabel.get(n.group)!;
+      panel.querySelector("[data-title]")!.textContent = n.label;
+      panel.querySelector("[data-info]")!.textContent = n.info ?? "";
+      const rel = [...neighbours(n)].map((x) => nodes.find((m) => m.id === x)!.label);
+      panel.querySelector("[data-rel]")!.textContent = rel.length ? `Conecta con: ${rel.join(", ")}` : "";
+    };
+    node
+      .on("pointerenter", (_, d) => !pinned && focus(d))
+      .on("pointerleave", () => !pinned && focus(null))
+      .on("click", (e, d) => {
+        e.stopPropagation();
+        show(pinned?.id === d.id ? null : d);
+      })
+      .on("keydown", (e: KeyboardEvent, d) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          show(pinned?.id === d.id ? null : d);
+        }
+      });
+    svg.on("click", () => show(null));
+    fig.querySelector("[data-close]")!.addEventListener("click", () => show(null));
+
+    // Mostrar / ocultar capas
+    const hidden = new Set<string>();
+    fig.querySelectorAll<HTMLButtonElement>("[data-group]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const g = b.dataset.group!;
+        hidden.has(g) ? hidden.delete(g) : hidden.add(g);
+        b.setAttribute("aria-pressed", String(!hidden.has(g)));
+        const gid = (x: string | N) => nodes.find((n) => n.id === id(x))!.group;
+        node.style("display", (d) => (hidden.has(d.group) ? "none" : null));
+        link.style("display", (l) => (hidden.has(gid(l.source)) || hidden.has(gid(l.target)) ? "none" : null));
+      }),
+    );
+  }
+
+  const io = new IntersectionObserver(
+    (entries) =>
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        io.unobserve(e.target);
+        mount(e.target as HTMLElement);
+      }),
+    { rootMargin: "200px" },
+  );
+  document.querySelectorAll<HTMLElement>("[data-arch]").forEach((f) => io.observe(f));
+</script>
+
+<style>
+  .arch {
+    margin: 2rem 0;
+    width: min(100%, calc(100vw - 2.5rem));
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.5rem;
+  }
+  .legend i {
+    width: 0.7em;
+    height: 0.7em;
+    background: var(--c);
+  }
+  .legend .chip[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--c);
+  }
+  .legend .chip[aria-pressed="false"] {
+    opacity: 0.5;
+    text-decoration: line-through;
+  }
+  .stage {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background:
+      radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 22px 22px,
+      var(--surface);
+    overflow: hidden;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: var(--h);
+    cursor: grab;
+    touch-action: none;
+  }
+  svg :global(.links line) {
+    stroke: var(--muted);
+    stroke-opacity: 0.45;
+    stroke-width: 1.2;
+    transition: stroke-opacity 0.15s;
+  }
+  svg :global(.links line.hot) {
+    stroke: var(--accent);
+    stroke-opacity: 1;
+    stroke-width: 2;
+  }
+  svg :global(.links line.dim) {
+    stroke-opacity: 0.1;
+  }
+  svg :global(.node) {
+    cursor: pointer;
+    transition: opacity 0.15s;
+    outline: none;
+  }
+  svg :global(.node text) {
+    font: 500 12px var(--font-mono);
+    fill: #1a1626;
+    pointer-events: none;
+  }
+  svg :global(.node rect) {
+    stroke: #1a1626;
+    stroke-width: 1.5;
+  }
+  svg :global(.node:focus-visible rect) {
+    stroke: var(--accent);
+    stroke-width: 3;
+  }
+  svg :global(.node.dim) {
+    opacity: 0.2;
+  }
+  .panel {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    width: min(20rem, calc(100% - 1.5rem));
+    padding: 0.8rem 1rem;
+    background: var(--bg);
+    border: 2px solid var(--c);
+    box-shadow: 4px 4px 0 var(--c);
+    font-size: 0.9rem;
+  }
+  .panel h4 {
+    margin: 0 0 0.3rem;
+    font-family: var(--font-mono);
+  }
+  .panel p {
+    margin: 0 0 0.4rem;
+  }
+  .panel .g {
+    color: var(--c);
+    font-family: var(--font-pixel);
+    margin: 0;
+  }
+  .panel .rel {
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .close {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.4rem;
+    font-size: 1.3rem;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .help {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.5rem;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+  figcaption {
+    margin-top: 0.5rem;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+</style>

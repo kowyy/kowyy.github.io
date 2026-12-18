@@ -1,0 +1,299 @@
+@import "@fontsource/pixelify-sans/400.css";
+@import "@fontsource/pixelify-sans/500.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/400-italic.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "katex/dist/katex.min.css";
+
+:root {
+  --font-pixel: "Pixelify Sans", ui-monospace, monospace;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* colores fijos de la habitación */
+  --ink: #1a1626;
+  --ink-2: #262036;
+  --cream: #efe3c8;
+  --muted-on-ink: #b7accb;
+
+  /* tema oscuro (por defecto) */
+  --bg: #16131f;
+  --surface: #1f1a2c;
+  --surface-2: #29223a;
+  --text: #ece4d6;
+  --muted: #a69cb8;
+  --line: #3b3352;
+  --accent: #ffb35c;
+  --accent-2: #6fc2b6;
+  --accent-3: #e08aa8;
+  --code-bg: #1b1727;
+
+  --measure: 70ch;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f6f0e6;
+    --surface: #fffaf1;
+    --surface-2: #efe6d6;
+    --text: #241d30;
+    --muted: #6b6178;
+    --line: #dccfbb;
+    --accent: #c2611f;
+    --accent-2: #2d8277;
+    --accent-3: #b0456c;
+    --code-bg: #fbf5ea;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f6f0e6;
+  --surface: #fffaf1;
+  --surface-2: #efe6d6;
+  --text: #241d30;
+  --muted: #6b6178;
+  --line: #dccfbb;
+  --accent: #c2611f;
+  --accent-2: #2d8277;
+  --accent-3: #b0456c;
+  --code-bg: #fbf5ea;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 5rem;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+main {
+  flex: 1;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.pixel {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+.wrap {
+  width: min(100% - 2.5rem, 72rem);
+  margin-inline: auto;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* chips (filtros, etiquetas) */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.1rem 0.6rem 0.15rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: var(--surface);
+  white-space: nowrap;
+}
+button.chip {
+  cursor: pointer;
+  font-family: inherit;
+}
+button.chip[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* contenido largo (proyectos y apuntes) */
+.prose {
+  max-width: var(--measure);
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > * + * {
+  margin-top: 1.1em;
+}
+.prose h2 {
+  margin-top: 2.4em;
+  font-size: 1.55rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--line);
+}
+.prose h3 {
+  margin-top: 1.8em;
+  font-size: 1.2rem;
+}
+.prose h2 + *,
+.prose h3 + * {
+  margin-top: 0.6em;
+}
+.prose :is(h2, h3) a.anchor {
+  margin-left: 0.4em;
+  color: var(--muted);
+  opacity: 0;
+  text-decoration: none;
+}
+.prose :is(h2, h3):hover a.anchor {
+  opacity: 1;
+}
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.prose :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+.prose pre {
+  padding: 1rem 1.1rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  background: var(--code-bg) !important;
+}
+.prose pre code {
+  background: none;
+}
+.astro-code,
+.astro-code span {
+  color: var(--shiki-dark) !important;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .astro-code,
+  :root:not([data-theme="dark"]) .astro-code span {
+    color: var(--shiki-light) !important;
+  }
+}
+:root[data-theme="light"] .astro-code,
+:root[data-theme="light"] .astro-code span {
+  color: var(--shiki-light) !important;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+  display: block;
+  overflow-x: auto;
+}
+.prose th,
+.prose td {
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.prose blockquote {
+  margin-inline: 0;
+  padding: 0.2rem 1rem;
+  border-left: 3px solid var(--accent-2);
+  color: var(--muted);
+}
+.prose img {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.3rem;
+}
+.prose li + li {
+  margin-top: 0.3em;
+}
+.prose hr {
+  border: 0;
+  border-top: 1px dashed var(--line);
+  margin-block: 2.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Llegada desde la transición pixelada: capa opaca hasta que wipeIn() la
+   sustituye. Si el JS fallara, se aparta sola al segundo y medio. */
+html.wipe-in::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #1a1626;
+  pointer-events: none;
+  animation: wipe-failsafe 0.3s 1.5s forwards;
+}
+@keyframes wipe-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Cambio de tema: sin el fundido por defecto, la vista nueva crece desde el botón */
+html.theme-vt::view-transition-old(root),
+html.theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-vt::view-transition-old(root) {
+  z-index: 1;
+}
+html.theme-vt::view-transition-new(root) {
+  z-index: 2;
+}

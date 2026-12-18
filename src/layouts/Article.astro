@@ -1,0 +1,189 @@
+---
+// Plantilla de lectura para proyectos y apuntes: cabecera, índice lateral fijo
+// (resalta la sección que estás leyendo) y barra de progreso.
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+  kicker: string;
+  kickerHref: string;
+  headings: { depth: number; slug: string; text: string }[];
+}
+const { title, description, kicker, kickerHref, headings } = Astro.props;
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<Base title={title} description={description}>
+  <div class="progress" data-progress aria-hidden="true"></div>
+  <article class="wrap article">
+    <header class="article-head">
+      <a class="kicker pixel" href={kickerHref}>← {kicker}</a>
+      <h1>{title}</h1>
+      {description && <p class="desc">{description}</p>}
+      <slot name="meta" />
+    </header>
+    <div class="layout" class:list={{ "no-toc": toc.length < 3 }}>
+      {
+        toc.length >= 3 && (
+          <aside class="toc" aria-label="En esta página">
+            <details open>
+              <summary class="pixel">Índice</summary>
+              <ol>
+                {toc.map((h) => (
+                  <li class={`d${h.depth}`}>
+                    <a href={`#${h.slug}`} data-toc={h.slug}>
+                      {h.text}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          </aside>
+        )
+      }
+      <div class="prose" data-prose>
+        <slot />
+      </div>
+    </div>
+  </article>
+</Base>
+
+<script>
+  const bar = document.querySelector<HTMLElement>("[data-progress]")!;
+  const prose = document.querySelector<HTMLElement>("[data-prose]")!;
+  const onScroll = () => {
+    const r = prose.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, -r.top / (r.height - innerHeight)));
+    bar.style.transform = `scaleX(${p})`;
+  };
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  // Índice: marca la sección visible
+  const links = new Map(
+    [...document.querySelectorAll<HTMLAnchorElement>("[data-toc]")].map((a) => [a.dataset.toc!, a]),
+  );
+  if (links.size) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) {
+            links.forEach((a) => a.removeAttribute("aria-current"));
+            links.get(e.target.id)?.setAttribute("aria-current", "true");
+          }
+      },
+      { rootMargin: "-15% 0px -75% 0px" },
+    );
+    links.forEach((_, id) => {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+  }
+  // En el móvil el índice empieza cerrado
+  if (matchMedia("(max-width: 960px)").matches)
+    document.querySelector(".toc details")?.removeAttribute("open");
+</script>
+
+<style>
+  .progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 30;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+  }
+  .article {
+    padding-top: 2.5rem;
+  }
+  .article-head {
+    max-width: 52rem;
+    margin-bottom: 2.5rem;
+  }
+  .kicker {
+    color: var(--accent-2);
+    text-decoration: none;
+  }
+  h1 {
+    margin: 0.4rem 0 0.6rem;
+    font-size: clamp(2rem, 5vw, 3rem);
+  }
+  .desc {
+    margin: 0;
+    font-size: 1.15rem;
+    color: var(--muted);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    gap: 3rem;
+    align-items: start;
+  }
+  .layout.no-toc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toc {
+    order: 2;
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    font-size: 0.88rem;
+  }
+  .toc summary {
+    color: var(--muted);
+    cursor: pointer;
+    margin-bottom: 0.5rem;
+  }
+  .toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid var(--line);
+  }
+  .toc a {
+    display: block;
+    padding: 0.2rem 0 0.2rem 0.8rem;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    color: var(--muted);
+    text-decoration: none;
+    line-height: 1.35;
+  }
+  .toc .d3 a {
+    padding-left: 1.6rem;
+    font-size: 0.84rem;
+  }
+  .toc a:hover {
+    color: var(--text);
+  }
+  .toc a[aria-current] {
+    color: var(--accent);
+    border-left-color: var(--accent);
+  }
+  @media (max-width: 960px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+    .toc {
+      order: 0;
+      position: static;
+      max-height: none;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+    .toc summary {
+      margin: 0;
+    }
+    .toc details[open] summary {
+      margin-bottom: 0.5rem;
+    }
+  }
+</style>

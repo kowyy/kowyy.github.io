@@ -1,0 +1,183 @@
+---
+title: "Journey"
+description: "Hábitos, calendario, tareas, dinero, inversiones y notas en una sola app para Linux, Android y Windows. Sin servidor ni cuenta: se sincroniza con Syncthing."
+date: 2026-12-18
+area: "Apps"
+stack: ["C++", "Qt 6", "QML", "Android", "Syncthing"]
+tags: ["multiplataforma", "local-first", "sincronización", "rendimiento"]
+status: "en curso"
+featured: true
+---
+
+import ArchGraph from "../../components/ArchGraph.astro";
+import SyncSim from "../../components/SyncSim.astro";
+
+## Qué es
+
+Journey es mi app personal para organizarme. Junta en un mismo sitio:
+
+- **Hoy**: el resumen del día, con los hábitos pendientes, los eventos y las tareas.
+- **Hábitos** con rachas y un mapa de calor, **Planificador** y **Calendario**.
+- **Tareas**, **Buy** (lista de cosas por comprar) y **Backlog** (lo que leo, veo y juego).
+- **Dinero** e **Inversiones**: movimientos, presupuesto por categorías, cartera y gráficos.
+- **Notas** en Markdown.
+
+Funciona en **Linux** (mi escritorio es Omarchy con Hyprland), **Android** y **Windows**. Lo que la hace distinta es
+que **no tiene servidor ni cuenta**. Los datos son archivos JSON en una carpeta que
+[Syncthing](https://syncthing.net) copia entre mis dispositivos.
+
+| | |
+|---|---|
+| Interfaz | ~24 000 líneas de QML (Qt Quick) |
+| Lógica | ~13 500 líneas de C++17 |
+| Tests | ~4 000 líneas, más un banco de rendimiento |
+| Versiones | Más de 180 publicadas desde noviembre de 2026, con versionado semántico |
+
+## Arquitectura
+
+La app tiene tres capas bien separadas. La **interfaz en QML** solo pinta y reacciona. El **backend en C++**
+tiene la lógica de cada sección y la expone a QML como propiedades y métodos. El **Store** es el único que toca
+el disco.
+
+<ArchGraph
+  height={760}
+  caption="Arquitectura de Journey. Cada página de QML habla con su módulo del backend, todos guardan a través del Store y Syncthing mueve los archivos."
+  groups={[
+    { id: "ui", label: "Interfaz (QML)", color: "#6fc2b6" },
+    { id: "be", label: "Backend (C++)", color: "#ffb35c" },
+    { id: "core", label: "Núcleo", color: "#e08aa8" },
+    { id: "data", label: "Datos y sistema", color: "#9db4ff" },
+  ]}
+  nodes={[
+    { id: "main", label: "Main.qml", group: "ui", info: "Ventana, navegación entre secciones y atajos. Construye cada sección la primera vez que se muestra y pone al día las demás poco a poco." },
+    { id: "today", label: "Hoy", group: "ui", info: "Resumen del día: hábitos, eventos, tareas y recordatorios." },
+    { id: "habitsP", label: "Hábitos", group: "ui", info: "Rachas, mapa de calor y gráficos." },
+    { id: "calP", label: "Calendario", group: "ui", info: "Mes, semana y día, con deslizamiento entre meses." },
+    { id: "planP", label: "Planificador", group: "ui", info: "Bloques de tiempo del día." },
+    { id: "tasksP", label: "Tareas", group: "ui", info: "Listas, prioridades y fechas." },
+    { id: "moneyP", label: "Dinero", group: "ui", info: "Movimientos, presupuesto y categorías." },
+    { id: "investP", label: "Inversiones", group: "ui", info: "Cartera, posiciones y evolución." },
+    { id: "mediaP", label: "Backlog", group: "ui", info: "Lo que leo, veo y juego." },
+    { id: "notesP", label: "Notas", group: "ui", info: "Editor Markdown con resaltado propio." },
+    { id: "lock", label: "LockScreen", group: "ui", info: "Pantalla de inicio con contraseña y, en Android, huella." },
+
+    { id: "backend", label: "Backend", group: "core", size: 2, info: "Objeto C++ expuesto a QML. Reúne los módulos de cada sección, agrupa cambios para poder deshacerlos y avisa a la interfaz." },
+    { id: "store", label: "Store", group: "core", size: 2, info: "Único punto que lee y escribe en disco. Escribe el archivo de este dispositivo, lee los de todos y los fusiona registro a registro." },
+
+    { id: "bHabits", label: "habits", group: "be", info: "backend_habits.cpp" },
+    { id: "bCal", label: "calendar", group: "be", info: "backend_calendar.cpp" },
+    { id: "bPlan", label: "planner", group: "be", info: "backend_planner.cpp" },
+    { id: "bTasks", label: "tasks", group: "be", info: "backend_tasks.cpp" },
+    { id: "bMoney", label: "money", group: "be", info: "backend_money.cpp: el módulo más grande, con presupuesto, categorías e importadores." },
+    { id: "bInvest", label: "invest", group: "be", info: "backend_invest.cpp y portfolio.cpp" },
+    { id: "bMedia", label: "media", group: "be", info: "backend_media.cpp" },
+    { id: "bNotes", label: "notes", group: "be", info: "backend_notes.cpp" },
+    { id: "bRem", label: "reminders", group: "be", info: "Programa los avisos del sistema." },
+    { id: "bLock", label: "lock", group: "be", info: "Comprueba la contraseña (PBKDF2) en un hilo aparte." },
+    { id: "bExport", label: "export", group: "be", info: "Exporta a Markdown, CSV o JSON." },
+
+    { id: "files", label: "data.<dispositivo>.json", group: "data", info: "Un archivo por dispositivo. Cada uno escribe solo el suyo." },
+    { id: "sync", label: "Syncthing", group: "data", info: "Copia la carpeta entre el PC y el móvil. Journey no sabe nada de la red." },
+    { id: "platform", label: "Platform (JNI)", group: "data", info: "Lo específico de Android: carpeta compartida, huella, notificaciones." },
+    { id: "theme", label: "Theme · i18n", group: "data", info: "Paletas, modo claro/oscuro del sistema y traducciones." },
+  ]}
+  links={[
+    { source: "main", target: "today" }, { source: "main", target: "habitsP" }, { source: "main", target: "calP" },
+    { source: "main", target: "planP" }, { source: "main", target: "tasksP" }, { source: "main", target: "moneyP" },
+    { source: "main", target: "investP" }, { source: "main", target: "mediaP" }, { source: "main", target: "notesP" },
+    { source: "main", target: "lock" },
+    { source: "today", target: "bHabits" }, { source: "today", target: "bCal" }, { source: "today", target: "bTasks" },
+    { source: "habitsP", target: "bHabits" }, { source: "calP", target: "bCal" }, { source: "planP", target: "bPlan" },
+    { source: "tasksP", target: "bTasks" }, { source: "moneyP", target: "bMoney" }, { source: "investP", target: "bInvest" },
+    { source: "mediaP", target: "bMedia" }, { source: "notesP", target: "bNotes" }, { source: "lock", target: "bLock" },
+    { source: "bHabits", target: "backend" }, { source: "bCal", target: "backend" }, { source: "bPlan", target: "backend" },
+    { source: "bTasks", target: "backend" }, { source: "bMoney", target: "backend" }, { source: "bInvest", target: "backend" },
+    { source: "bMedia", target: "backend" }, { source: "bNotes", target: "backend" }, { source: "bRem", target: "backend" },
+    { source: "bLock", target: "backend" }, { source: "bExport", target: "backend" },
+    { source: "backend", target: "store" }, { source: "store", target: "files" }, { source: "files", target: "sync" },
+    { source: "backend", target: "platform" }, { source: "bRem", target: "platform" }, { source: "main", target: "theme" },
+  ]}
+/>
+
+Algunas decisiones que marcan el resto del código:
+
+- **Un único `Backend` partido en archivos por sección** (`backend_money.cpp`, `backend_tasks.cpp`, …) en vez de
+  un objeto por sección. Desde QML todo se llama igual (`backend.algo`), y deshacer puede agrupar en una sola
+  transacción cambios que tocan varias secciones.
+- **Las secciones se construyen la primera vez que se muestran.** Arrancar solo cuesta lo que cuesta Hoy, y las
+  demás se ponen al día poco a poco mientras no las miras.
+- **Lo específico de cada plataforma vive en `Platform`.** En Android es JNI con Java: la carpeta compartida, la
+  huella con el `BiometricPrompt` del sistema y las notificaciones. El resto del código no sabe en qué sistema
+  corre.
+
+## Sincronizar sin servidor
+
+Este es el problema más interesante del proyecto. Quería que el PC y el móvil vieran los mismos datos, sin
+montar un servidor y funcionando sin conexión. Syncthing ya copia carpetas entre dispositivos, así que la
+pregunta era cómo guardar los datos para que dos dispositivos que editan a la vez no se pisen.
+
+### Un archivo por dispositivo
+
+Si los dos escribieran en el mismo `data.json`, Syncthing vería dos versiones del archivo y se quedaría con una:
+los cambios de la otra se perderían enteros. Por eso **cada dispositivo escribe solo su propio archivo**
+(`data.pc.json`, `data.movil.json`…) y **lee todos**. Así nunca hay conflicto a nivel de archivo.
+
+### Fusión por registro
+
+Cada registro (un hábito, una tarea, un movimiento) lleva un `id` (UUID), un `updatedAt` en milisegundos y, en
+vez de borrarse, una marca `deleted`. Al leer, Journey junta todos los archivos y, para cada `id`, **gana la
+versión con el `updatedAt` más alto**. Es *last-writer-wins* por registro: si edito una tarea en el móvil y otra
+distinta en el PC, se conservan las dos.
+
+Algunos registros tienen un id **determinista**. La marca de un hábito para un día es `habito_2026-12-18`, así
+que si la marco en los dos dispositivos se fusionan en una sola en vez de duplicarse.
+
+### El reloj atrasado
+
+*Last-writer-wins* tiene un fallo clásico: confía en los relojes. Si el móvil va unos minutos por detrás, un
+cambio hecho en él después de uno del PC puede llevar un `updatedAt` **menor** y perder la fusión.
+
+La solución es que `updatedAt` sea **monótono por registro**: `updatedAt = max(ahora, anterior + 1)`. Un
+cambio siempre queda por encima de la versión que estaba viendo quien lo hizo, aunque su reloj vaya atrasado.
+Pruébalo:
+
+<SyncSim />
+
+### Lo que Syncthing no te cuenta
+
+En la práctica apareció un problema que no venía en ningún sitio. En Android, Syncthing devolvía al archivo la
+**fecha de modificación anterior** unos segundos después de escribirlo. Journey decidía si releer un archivo
+mirando su fecha y su tamaño, así que un cambio que dejaba el archivo con la misma longitud **no se leía nunca**. Ahora decide por un **hash del contenido**. Además, el refresco no
+depende solo del vigilante de archivos: también se refresca al volver a primer plano y cada minuto.
+
+### Compatibilidad entre versiones
+
+Los dispositivos no se actualizan a la vez, y un móvil con una versión vieja tiene que poder leer lo que escribe
+un PC con una nueva. La regla es que **los cambios de datos son siempre aditivos**: se pueden añadir campos y
+colecciones, pero nunca renombrar ni cambiar el significado de uno que ya existe. Los ajustes que solo valen para
+un dispositivo, como el tema, el tamaño del texto o la pantalla de inicio, van en un `settings.json` que no se
+sincroniza.
+
+## Rendimiento en el móvil
+
+En el escritorio todo iba fluido, pero en el móvil marcar un hábito tardaba **166 ms en llegar a pantalla** y
+dejaba la app "pillada" durante más de un segundo. Lo medí con un banco propio (`JOURNEY_BENCH`), con
+`QSG_RENDER_TIMING` y con `qmlprofiler`, y salió esto:
+
+| Acción | Antes | Causa | Arreglo |
+|---|---|---|---|
+| Marcar un hábito | 166 ms y tandas de 50–85 ms | Los gráficos de secciones ocultas se repintaban | Un gráfico fuera de pantalla solo se marca como "sucio" y se pinta al mostrarse |
+| Cambiar de mes | 60–270 ms | Los eventos y las 42 celdas se calculaban 2–3 veces | Se calcula una vez, y un anillo de tres cuadrículas reutiliza las que no cambian |
+| Escribir la contraseña | Retraso al teclear | Cada tecla rehacía todos los glifos | Un modelo al que solo se añade o quita el final |
+
+La lección general fue que en QML el coste no está en la lógica sino en los **bindings que se recalculan sin que
+nadie los mire**. Medir antes de tocar nada me ahorró optimizar lo que no importaba.
+
+## Lo que aprendí
+
+- Diseñar los datos pensando en la fusión desde el principio (ids, lápidas, tiempos monótonos) es mucho más fácil
+  que añadirlo después.
+- Un sistema distribuido pequeño sigue siendo un sistema distribuido: relojes que mienten, archivos que cambian
+  de fecha solos y versiones mezcladas.
+- Documentar las trampas que ya he pisado, con el porqué, en un archivo de notas técnicas que consulto antes de
+  tocar cada parte.

@@ -1,27 +1,15 @@
-# Bundler cache
-.bundle
-vendor
-Gemfile.lock
-
-# Jekyll cache
-.jekyll-cache
-.jekyll-metadata
-_site
-
-# RubyGems
-*.gem
-
-# NPM dependencies
+# Dependencias y build (se regeneran con npm install / npm run build)
 node_modules
-package-lock.json
+dist
+.astro
 
-# IDE configurations
+# Editores
 .idea
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
 !.vscode/tasks.json
 
-# Misc
-_sass/vendors
-assets/js/dist
+
+# Instrucciones locales de Claude
+CLAUDE.md

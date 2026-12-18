@@ -1,0 +1,455 @@
+---
+import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
+---
+
+<section class="room-wrap" aria-label="Mi habitación: elige un objeto para entrar">
+  <div class="room-scroll" data-room-scroll>
+    <div class="room" data-room style={`--w:${W};--h:${H}`}>
+      <canvas width={W} height={H} data-room-canvas aria-hidden="true"></canvas>
+      <noscript><img src="/img/room-static.png" alt="" class="room-static" /></noscript>
+      {
+        hotspots.map((h) => (
+          <a
+            class="hotspot"
+            href={h.href}
+            data-hotspot={h.id}
+            style={Object.entries(pct(h)).map(([k, v]) => `${k}:${v}`).join(";")}
+          >
+            <span class="hotspot-label">
+              <b>{h.label}</b>
+              <small>{h.hint}</small>
+            </span>
+          </a>
+        ))
+      }
+      <button class="clock-btn" data-time type="button" aria-label="Cambiar la hora (ahora: hora real)" style={pctRect({ x: 158, y: 16, w: 17, h: 17 })}></button>
+      <button class="cat" data-cat="orange" aria-label="Despertar al gato naranja" style={pctRect(cats.orange.hit)}></button>
+      <button class="cat" data-cat="grey" aria-label="Despertar al gato gris" style={pctRect(cats.grey.hit)}></button>
+      <div class="bubble" data-bubble="orange" style={`left:${(cats.orange.x / W) * 100}%;top:${((cats.orange.y - 20) / H) * 100}%`} hidden>miau</div>
+      <div class="bubble" data-bubble="grey" style={`left:${((cats.grey.x + 8) / W) * 100}%;top:${((cats.grey.y - 22) / H) * 100}%`} hidden>mrrr?</div>
+    </div>
+  </div>
+
+  <div class="room-hud">
+    <p class="room-caption">
+      <span class="desk-hint"><span class="kbd">←</span><span class="kbd">→</span> o pasa el ratón por los objetos.</span>
+      <span class="touch-hint">Desliza para ver toda la habitación y toca un objeto.</span>
+      <span class="sep">·</span>
+      <button class="time-btn" data-time type="button">
+        <span data-time-label>Hora real</span>
+      </button>
+    </p>
+    <nav class="room-nav" aria-label="Secciones">
+      {hotspots.map((h) => <a href={h.href} data-nav={h.id}>{h.label}</a>)}
+    </nav>
+  </div>
+</section>
+
+<script>
+  import { draw, phaseFor, STRETCH_MS, SIT_MS, type State } from "../room/render";
+  import { hotspots, W, H } from "../room/scene";
+  import { wipeOut, markWipe, clearWipe } from "../lib/pixel-wipe";
+
+  const root = document.querySelector<HTMLElement>("[data-room]")!;
+  const scroller = document.querySelector<HTMLElement>("[data-room-scroll]")!;
+  const canvas = root.querySelector<HTMLCanvasElement>("[data-room-canvas]")!;
+  const ctx = canvas.getContext("2d")!;
+  const reducedMq = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const params = new URLSearchParams(location.search);
+  const forcedHour = params.has("hora") ? Number(params.get("hora")) : null;
+  const today = new Date();
+  const dayOfYear = Math.floor((+today - +new Date(today.getFullYear(), 0, 0)) / 864e5);
+
+  const state: State = {
+    t: 0,
+    hour: 0,
+    minute: 0,
+    phase: "day",
+    rainy: params.has("lluvia") || dayOfYear % 5 === 0,
+    hover: null,
+    // cada visita empiezan en una postura distinta (rosquilla o bola)
+    cat: {
+      orange: { start: 0, ball: Math.random() < 0.4, sit: false },
+      grey: { start: 0, ball: Math.random() < 0.4, sit: false },
+    },
+    sprites: {},
+    reduced: reducedMq.matches,
+  };
+  reducedMq.addEventListener("change", () => (state.reduced = reducedMq.matches));
+
+  // Hora: real, o la que elijas con el botón (día → atardecer → noche).
+  const overrides = [null, 12, 19, 23] as const;
+  const labels = ["Hora real", "Mediodía", "Atardecer", "Noche"];
+  let mode = 0;
+  const timeLabel = document.querySelector<HTMLElement>("[data-time-label]")!;
+  const clockBtn = root.querySelector<HTMLButtonElement>(".clock-btn")!;
+  // el botón del texto y el propio reloj de la pared hacen lo mismo
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-time]"))
+    btn.addEventListener("click", () => {
+      mode = (mode + 1) % overrides.length;
+      timeLabel.textContent = labels[mode];
+      clockBtn.setAttribute("aria-label", `Cambiar la hora (ahora: ${labels[mode].toLowerCase()})`);
+      updateClock();
+    });
+  function updateClock() {
+    const now = new Date();
+    const o = overrides[mode] ?? forcedHour;
+    state.hour = o ?? now.getHours();
+    state.minute = o != null ? 0 : now.getMinutes();
+    state.phase = phaseFor(state.hour);
+    document.documentElement.dataset.roomPhase = state.phase;
+  }
+
+  // Sprites propios: public/sprites/manifest.json lista los que existen.
+  fetch("/sprites/manifest.json")
+    .then((r) => (r.ok ? r.json() : { sprites: [] }))
+    .then((m: { sprites: string[] }) => {
+      for (const id of m.sprites ?? []) {
+        const img = new Image();
+        img.onload = () => (state.sprites[id] = img);
+        img.src = `/sprites/${id}.png`;
+      }
+    })
+    .catch(() => {});
+
+  // Escala entera: píxeles nítidos.
+  function fit() {
+    const portrait = innerHeight > innerWidth * 1.1;
+    const availW = scroller.clientWidth;
+    const availH = Math.max(240, innerHeight - (portrait ? 220 : 170));
+    let k = portrait ? availH / H : Math.min(availW / W, availH / H);
+    k = k >= 1 ? Math.floor(k) : k;
+    root.style.width = `${W * k}px`;
+    root.style.height = `${H * k}px`;
+    // en vertical la habitación es más ancha que la pantalla: centramos en el escritorio
+    if (portrait) scroller.scrollLeft = 215 * k - availW / 2;
+  }
+  addEventListener("resize", fit);
+  fit();
+
+  // Hover y foco sobre los enlaces → resaltar el objeto en el canvas
+  const links = [...root.querySelectorAll<HTMLAnchorElement>("[data-hotspot]")];
+  const navLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-nav]")];
+  const setHover = (id: string | null) => {
+    state.hover = id;
+    links.forEach((a) => a.classList.toggle("is-active", a.dataset.hotspot === id));
+    navLinks.forEach((a) => a.classList.toggle("is-active", a.dataset.nav === id));
+  };
+  for (const a of [...links, ...navLinks]) {
+    const id = a.dataset.hotspot ?? a.dataset.nav!;
+    a.addEventListener("pointerenter", () => setHover(id));
+    a.addEventListener("pointerleave", () => setHover(null));
+    a.addEventListener("focus", () => setHover(id));
+    a.addEventListener("blur", () => setHover(null));
+  }
+
+  // Flechas: recorrer los objetos
+  addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if ((e.target as HTMLElement)?.closest("input,textarea")) return;
+    const order = [...hotspots].sort((a, b) => a.x - b.x);
+    const i = order.findIndex((h) => h.id === state.hover);
+    const next = order[(i + (e.key === "ArrowRight" ? 1 : order.length - 1)) % order.length] ?? order[0];
+    links.find((a) => a.dataset.hotspot === next.id)?.focus();
+    e.preventDefault();
+  });
+
+  // Gatos: duermen (rosquilla o bola). Al pulsar uno se estira y se sienta un
+  // momento; de vez en cuando, uno se estira solo y vuelve a dormirse.
+  type CatId = keyof State["cat"];
+  const busy = (id: CatId) => state.t - state.cat[id].start < STRETCH_MS + SIT_MS;
+  function stretch(id: CatId, sit: boolean) {
+    // al volver a dormirse, a veces cambia de postura
+    state.cat[id] = { start: state.t, sit, ball: Math.random() < 0.45 };
+  }
+  for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-cat]")) {
+    const id = btn.dataset.cat as CatId;
+    const bubble = root.querySelector<HTMLElement>(`[data-bubble="${id}"]`)!;
+    let hide = 0;
+    btn.addEventListener("click", () => {
+      if (!busy(id)) stretch(id, true);
+      bubble.hidden = false;
+      clearTimeout(hide);
+      hide = window.setTimeout(() => (bubble.hidden = true), 1600);
+    });
+  }
+  let nextStretch = 0;
+  function idleCats() {
+    if (state.reduced) return;
+    if (!nextStretch) nextStretch = state.t + 12000 + Math.random() * 15000;
+    if (state.t < nextStretch) return;
+    nextStretch = state.t + 20000 + Math.random() * 25000;
+    const id: CatId = Math.random() < 0.5 ? "orange" : "grey";
+    if (!busy(id)) stretch(id, false);
+  }
+
+  // Al entrar en una sección: la cámara se acerca al objeto y la pantalla se
+  // llena de píxeles desde él; la página nueva se destapa (src/lib/pixel-wipe.ts).
+  let leaving = false;
+  for (const a of [...links, ...navLinks]) {
+    a.addEventListener("click", (e) => {
+      if (state.reduced || leaving || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      leaving = true;
+      const id = a.dataset.hotspot ?? a.dataset.nav!;
+      const h = hotspots.find((h) => h.id === id)!;
+      const b = root.getBoundingClientRect();
+      const fx = (h.x + h.w / 2) / W, fy = (h.y + h.h / 2) / H;
+      let ox = b.left + fx * b.width, oy = b.top + fy * b.height;
+      setHover(id);
+      if (ox >= 0 && ox <= innerWidth && oy >= 0 && oy <= innerHeight) {
+        root.style.setProperty("--fx", `${fx * 100}%`);
+        root.style.setProperty("--fy", `${fy * 100}%`);
+        root.classList.add("zoom");
+      } else {
+        // el objeto no se ve (p. ej. enlace del texto de abajo): los píxeles salen del enlace
+        const l = a.getBoundingClientRect();
+        (ox = l.left + l.width / 2), (oy = l.top + l.height / 2);
+      }
+      wipeOut(ox, oy, 560).then(() => {
+        markWipe();
+        location.href = a.href;
+      });
+    });
+  }
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    leaving = false;
+    root.classList.remove("zoom");
+    clearWipe();
+    setHover(null);
+  });
+
+  // Bucle: 30 fps bastan para pixel art y ahorran batería; pausa fuera de pantalla.
+  let visible = true;
+  new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(canvas);
+  let last = 0;
+  let clockTick = 0;
+  function frame(now: number) {
+    requestAnimationFrame(frame);
+    if (!visible || document.hidden || now - last < 33) return;
+    last = now;
+    state.t = now;
+    idleCats();
+    if (now - clockTick > 1000) {
+      updateClock();
+      clockTick = now;
+    }
+    draw(ctx, state);
+  }
+  updateClock();
+  draw(ctx, state);
+  requestAnimationFrame(frame);
+</script>
+
+<style>
+  .room-wrap {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding-block: 1rem 2rem;
+  }
+  .room-scroll {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    display: grid;
+    justify-content: safe center;
+    scrollbar-width: thin;
+  }
+  .room {
+    position: relative;
+    width: min(100%, 1280px);
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    box-shadow:
+      0 0 0 4px var(--ink-2),
+      0 0 0 6px var(--line),
+      0 24px 60px -20px rgb(0 0 0 / 0.6);
+  }
+  canvas,
+  .room-static {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    border-radius: inherit;
+  }
+  .hotspot {
+    position: absolute;
+    display: block;
+    border-radius: 2px;
+    outline: none;
+  }
+  .hotspot:focus-visible {
+    outline: 2px dashed var(--accent);
+    outline-offset: 4px;
+  }
+  .hotspot-label {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    translate: -50% 4px;
+    display: grid;
+    gap: 2px;
+    padding: 6px 10px 7px;
+    white-space: nowrap;
+    background: var(--ink);
+    color: var(--cream);
+    border: 2px solid var(--accent);
+    box-shadow: 3px 3px 0 var(--ink-2);
+    font-family: var(--font-pixel);
+    line-height: 1.1;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s, translate 0.12s;
+    z-index: 2;
+  }
+  .hotspot-label b {
+    font-weight: 500;
+    font-size: 1.05rem;
+  }
+  .hotspot-label small {
+    font-size: 0.75rem;
+    color: var(--muted-on-ink);
+  }
+  [data-hotspot="board"] .hotspot-label {
+    bottom: auto;
+    top: calc(100% + 10px);
+  }
+  [data-hotspot="door"] .hotspot-label {
+    left: auto;
+    right: 0;
+    translate: 0 4px;
+  }
+  .hotspot.is-active .hotspot-label {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  [data-hotspot="door"].is-active .hotspot-label {
+    translate: 0 0;
+  }
+  .cat {
+    position: absolute;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .clock-btn {
+    position: absolute;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    border-radius: 50%;
+  }
+  .clock-btn:focus-visible {
+    outline: 2px dashed var(--accent);
+  }
+  .cat:focus-visible {
+    outline: 2px dashed var(--accent);
+  }
+  .bubble {
+    position: absolute;
+    translate: -50% 0;
+    padding: 2px 8px;
+    white-space: nowrap;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: var(--font-pixel);
+    border: 2px solid var(--ink);
+  }
+  .room-hud {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    padding-inline: 1rem;
+  }
+  .room-caption {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-align: center;
+  }
+  .kbd {
+    display: inline-block;
+    min-width: 1.5em;
+    padding: 0 4px;
+    margin-right: 2px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 0.8em;
+    text-align: center;
+  }
+  .touch-hint {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .desk-hint {
+      display: none;
+    }
+    .touch-hint {
+      display: inline;
+    }
+  }
+  .sep {
+    margin-inline: 0.5em;
+  }
+  .time-btn {
+    font: inherit;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  .room-nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+  .room-nav a {
+    font-family: var(--font-pixel);
+    font-size: 1.05rem;
+    padding: 0.35rem 0.9rem 0.45rem;
+    color: var(--text);
+    text-decoration: none;
+    border: 2px solid var(--line);
+    background: var(--surface);
+    box-shadow: 3px 3px 0 var(--line);
+    transition: translate 0.08s, box-shadow 0.08s, border-color 0.08s;
+  }
+  .room-nav a:hover,
+  .room-nav a.is-active,
+  .room-nav a:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 3px 3px 0 var(--accent);
+    translate: -1px -1px;
+    outline: none;
+  }
+  /* zoom hacia el objeto al salir */
+  .room.zoom {
+    overflow: hidden;
+  }
+  .room.zoom canvas {
+    transform-origin: var(--fx) var(--fy);
+    animation: zoom-in 0.6s cubic-bezier(0.55, 0, 0.85, 0.35) forwards;
+  }
+  .room.zoom .hotspot-label,
+  .room.zoom .bubble {
+    opacity: 0 !important;
+  }
+  @keyframes zoom-in {
+    to {
+      scale: 2.4;
+    }
+  }
+</style>

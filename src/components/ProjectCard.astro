@@ -1,0 +1,113 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { fmtDate } from "../lib/content";
+
+interface Props {
+  entry: CollectionEntry<"projects">;
+}
+const { entry } = Astro.props;
+const d = entry.data;
+---
+
+<article
+  class="card"
+  data-card
+  data-area={d.area}
+  data-stack={d.stack.join("|")}
+  data-search={[d.title, d.description, d.area, ...d.stack, ...d.tags].join(" ").toLowerCase()}
+>
+  <div class="top">
+    <span class="area">{d.area}</span>
+    {d.status !== "terminado" && <span class:list={["status", d.status.replace(" ", "-")]}>{d.status}</span>}
+    {d.draft && <span class="status draft">borrador</span>}
+  </div>
+  <h3><a href={`/proyectos/${entry.id}`}>{d.title}</a></h3>
+  <p>{d.description}</p>
+  <footer>
+    <ul class="stack">{d.stack.map((s) => <li class="chip">{s}</li>)}</ul>
+    <time datetime={d.date.toISOString()}>{fmtDate(d.date)}</time>
+  </footer>
+</article>
+
+<style>
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1.1rem 1.2rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    transition: border-color 0.15s, translate 0.15s, box-shadow 0.15s;
+  }
+  .card:hover {
+    border-color: var(--accent);
+    translate: 0 -2px;
+    box-shadow: 4px 4px 0 color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .top {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.8rem;
+  }
+  .area {
+    color: var(--accent-2);
+    font-family: var(--font-pixel);
+    font-size: 0.95rem;
+  }
+  .status {
+    padding: 0 0.45rem;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .status.en-curso {
+    color: var(--accent);
+  }
+  .status.draft {
+    color: var(--accent-3);
+    border: 1px dashed currentColor;
+  }
+  h3 {
+    margin: 0;
+    font-size: 1.2rem;
+  }
+  h3 a {
+    color: var(--text);
+    text-decoration: none;
+  }
+  h3 a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+    flex: 1;
+  }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-top: 0.4rem;
+  }
+  .stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  time {
+    color: var(--muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+</style>

@@ -1,0 +1,183 @@
+---
+import Base from "../../layouts/Base.astro";
+import ProjectCard from "../../components/ProjectCard.astro";
+import { projects } from "../../lib/content";
+
+const all = await projects();
+const count = (xs: string[]) =>
+  [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+const areas = count(all.map((p) => p.data.area));
+const stacks = count(all.flatMap((p) => p.data.stack));
+---
+
+<Base title="Proyectos" description="Proyectos de Adam Kowalczyk, con su documentación y arquitectura.">
+  <div class="wrap page">
+    <header class="head">
+      <p class="kicker pixel">El ordenador</p>
+      <h1>Proyectos</h1>
+      <p class="sub">Lo que he construido, con cómo está hecho por dentro. Filtra por área o tecnología.</p>
+    </header>
+
+    <form class="filters" data-filters role="search" onsubmit="return false">
+      <label class="search">
+        <span class="visually-hidden">Buscar</span>
+        <input type="search" name="q" placeholder="Buscar proyectos…" autocomplete="off" />
+      </label>
+      <fieldset>
+        <legend>Área</legend>
+        {areas.map(([a, n]) => <button type="button" class="chip" data-kind="area" data-value={a} aria-pressed="false">{a} <small>{n}</small></button>)}
+      </fieldset>
+      <fieldset>
+        <legend>Tecnología</legend>
+        {stacks.map(([s, n]) => <button type="button" class="chip" data-kind="stack" data-value={s} aria-pressed="false">{s} <small>{n}</small></button>)}
+      </fieldset>
+    </form>
+
+    <p class="result" aria-live="polite" data-result></p>
+    <div class="grid" data-grid>
+      {all.map((p) => <ProjectCard entry={p} />)}
+    </div>
+    <p class="empty" data-empty hidden>
+      Nada con esos filtros. <button type="button" class="link" data-clear>Quitar filtros</button>
+    </p>
+  </div>
+</Base>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("[data-filters]")!;
+  const input = form.querySelector<HTMLInputElement>("input[name=q]")!;
+  const chips = [...form.querySelectorAll<HTMLButtonElement>("button.chip")];
+  const cards = [...document.querySelectorAll<HTMLElement>("[data-card]")];
+  const result = document.querySelector<HTMLElement>("[data-result]")!;
+  const empty = document.querySelector<HTMLElement>("[data-empty]")!;
+
+  // Estado en la URL: /proyectos?area=Sistemas&stack=C%2B%2B&q=tbb se puede compartir
+  const url = new URL(location.href);
+  const sel = {
+    area: new Set(url.searchParams.getAll("area")),
+    stack: new Set(url.searchParams.getAll("stack")),
+  };
+  input.value = url.searchParams.get("q") ?? "";
+
+  function apply() {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    for (const c of cards) {
+      const stack = c.dataset.stack!.split("|");
+      const ok =
+        (!sel.area.size || sel.area.has(c.dataset.area!)) &&
+        (!sel.stack.size || [...sel.stack].every((s) => stack.includes(s))) &&
+        (!q || q.split(/\s+/).every((w) => c.dataset.search!.includes(w)));
+      c.hidden = !ok;
+      if (ok) shown++;
+    }
+    for (const b of chips)
+      b.setAttribute("aria-pressed", String(sel[b.dataset.kind as "area" | "stack"].has(b.dataset.value!)));
+    const filtered = sel.area.size || sel.stack.size || q;
+    result.textContent = filtered ? `${shown} de ${cards.length} proyectos` : "";
+    empty.hidden = shown > 0;
+    const u = new URL(location.href);
+    u.search = "";
+    sel.area.forEach((a) => u.searchParams.append("area", a));
+    sel.stack.forEach((s) => u.searchParams.append("stack", s));
+    if (q) u.searchParams.set("q", q);
+    history.replaceState(null, "", u);
+  }
+
+  for (const b of chips)
+    b.addEventListener("click", () => {
+      const set = sel[b.dataset.kind as "area" | "stack"];
+      set.has(b.dataset.value!) ? set.delete(b.dataset.value!) : set.add(b.dataset.value!);
+      apply();
+    });
+  input.addEventListener("input", apply);
+  document.querySelector("[data-clear]")!.addEventListener("click", () => {
+    sel.area.clear();
+    sel.stack.clear();
+    input.value = "";
+    apply();
+  });
+  apply();
+</script>
+
+<style>
+  .page {
+    padding-top: 2.5rem;
+  }
+  .kicker {
+    margin: 0;
+    color: var(--accent-2);
+  }
+  h1 {
+    margin: 0.1rem 0 0.4rem;
+    font-size: clamp(2rem, 5vw, 2.8rem);
+  }
+  .sub {
+    margin: 0;
+    color: var(--muted);
+  }
+  .filters {
+    display: grid;
+    gap: 0.75rem;
+    margin-block: 2rem 1rem;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .search input {
+    width: 100%;
+    padding: 0.55rem 0.8rem;
+    font: inherit;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .search input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    float: left;
+    min-width: 6.5rem;
+    margin-right: 0.3rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .chip small {
+    opacity: 0.7;
+  }
+  .result {
+    min-height: 1.5em;
+    margin: 0 0 0.75rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: 1rem;
+  }
+  .empty {
+    color: var(--muted);
+  }
+  .link {
+    font: inherit;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+</style>

@@ -1,0 +1,910 @@
+// Dibuja la habitación en un canvas de 320 × 180.
+// Todo lo que hay aquí es un "placeholder" procedural: si existe un sprite en
+// public/sprites/ (ver public/sprites/README.md) se dibuja ese en su lugar.
+
+import { W, H, hotspots, cats, type Hotspot } from "./scene";
+
+export const P = {
+  ink: "#1a1626", ink2: "#262036",
+  wall: "#a9cbe6", wallDark: "#8fb5d6", wallLight: "#b9d6ee", trim: "#c7a46a",
+  floor: "#d8b87e", floorDark: "#c2a067", floorLight: "#e6c994",
+  wood: "#d9b67a", woodDark: "#b8935a", woodLight: "#ecd29e",
+  cream: "#efe3c8", paper: "#f6efdc", lamp: "#ffb35c", lampLight: "#ffd99a",
+  teal: "#4fb3a9", tealDark: "#2f7f78", red: "#d25a4c", redDark: "#9c3b33",
+  blue: "#5b7fd1", blueDark: "#3d5a9e", yellow: "#e8c15a", green: "#6aa84f", greenDark: "#3f7a3a",
+  pink: "#e08aa8", grey: "#8c8aa0", greyDark: "#5d5a72",
+  skin: "#f0c39b", skinDark: "#d39b76", mouth: "#c47e62",
+  hair: "#e8c56a", hairDark: "#b88f3a", hairLight: "#f8e6a8", eye: "#4f9be8",
+  sweater: "#26252c", sweaterDark: "#18171d", sweaterLight: "#3a3944",
+  jeans: "#2e4a7a", jeansDark: "#223860", jeansLight: "#40609a", black: "#111018",
+  hoodie: "#3f6fb0", // lomo de libro en la estantería
+};
+
+export type Phase = "day" | "dusk" | "night";
+
+export function phaseFor(hour: number): Phase {
+  if (hour >= 8 && hour < 18) return "day";
+  if ((hour >= 18 && hour < 21) || (hour >= 6 && hour < 8)) return "dusk";
+  return "night";
+}
+
+export type State = {
+  t: number; // ms
+  hour: number;
+  minute: number;
+  phase: Phase;
+  rainy: boolean;
+  hover: string | null;
+  cat: { orange: CatAnim; grey: CatAnim };
+  sprites: Record<string, HTMLImageElement>;
+  reduced: boolean;
+};
+
+// Generador pseudoaleatorio con semilla: la escena es la misma en cada visita.
+function rng(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+}
+
+let c: CanvasRenderingContext2D;
+const r = (x: number, y: number, w: number, h: number, col: string) => {
+  c.fillStyle = col;
+  c.fillRect(x | 0, y | 0, w | 0, h | 0);
+};
+const px = (x: number, y: number, col: string) => r(x, y, 1, 1, col);
+
+// ---------- fondo ----------
+
+function wall() {
+  r(0, 0, W, 128, P.wall);
+  // papel pintado de rayas suaves
+  for (let x = 0; x < W; x += 16) r(x, 0, 8, 124, P.wallLight);
+  r(0, 0, W, 4, P.trim);
+  r(0, 122, W, 6, P.trim);
+  r(0, 121, W, 1, P.wallDark);
+}
+
+function floor() {
+  r(0, 128, W, 52, P.floor);
+  for (let y = 128; y < H; y += 8) {
+    r(0, y, W, 1, P.floorDark);
+    const off = ((y - 128) / 8) % 2 ? 0 : 24;
+    for (let x = off; x < W; x += 48) r(x, y, 1, 8, P.floorDark);
+  }
+  for (let y = 130; y < H; y += 8) r(0, y, W, 1, P.floorLight);
+}
+
+// Paleta del paisaje según la hora (y si llueve).
+function landscape(s: State) {
+  if (s.phase === "night")
+    return { far: "#2a2758", farShade: "#221f4a", snow: "#6a6ca6", snowShade: "#55578c", mid: "#1c1940", pine: "#12102a", pineLit: "#1a1738", haze: "rgba(60,60,120,0.25)" };
+  if (s.phase === "dusk")
+    return { far: "#8a5f8f", farShade: "#6e4b7a", snow: "#ffd0b8", snowShade: "#d9a2a4", mid: "#57406f", pine: "#2f2549", pineLit: "#3e305c", haze: "rgba(255,170,140,0.22)" };
+  if (s.rainy)
+    return { far: "#8a93a8", farShade: "#77809a", snow: "#dfe4ee", snowShade: "#c3c9d8", mid: "#62766d", pine: "#3c5048", pineLit: "#4b6157", haze: "rgba(210,218,232,0.45)" };
+  return { far: "#8ea6d4", farShade: "#7189c0", snow: "#f4f8ff", snowShade: "#c9d6f0", mid: "#5d9474", pine: "#2f6a4c", pineLit: "#3f8460", haze: "rgba(230,240,255,0.25)" };
+}
+
+function sky(s: State) {
+  const x0 = 26, y0 = 24, w = 60, h = 52;
+  const g = c.createLinearGradient(0, y0, 0, y0 + h);
+  if (s.phase === "day") {
+    g.addColorStop(0, s.rainy ? "#7d8aa6" : "#6fb6ff");
+    g.addColorStop(1, s.rainy ? "#a7b0c2" : "#cfeaff");
+  } else if (s.phase === "dusk") {
+    g.addColorStop(0, "#4b3f8f");
+    g.addColorStop(0.55, "#e07a6a");
+    g.addColorStop(1, "#ffc27a");
+  } else {
+    g.addColorStop(0, "#0d0b22");
+    g.addColorStop(1, "#2b2560");
+  }
+  c.fillStyle = g;
+  c.fillRect(x0, y0, w, h);
+
+  c.save();
+  c.beginPath();
+  c.rect(x0, y0, w, h);
+  c.clip();
+
+  const L = landscape(s);
+  const rand = rng(7);
+  // estrellas
+  if (s.phase !== "day") {
+    for (let i = 0; i < 30; i++) {
+      const sx = x0 + ((rand() * w) | 0), sy = y0 + ((rand() * h * 0.45) | 0);
+      const tw = Math.sin(s.t / 600 + i * 1.7) > 0.6 ? P.lampLight : "#cfd3ff";
+      if (s.phase === "night" || i % 4 === 0) px(sx, sy, tw);
+    }
+    // estrella fugaz de vez en cuando
+    if (s.phase === "night" && !s.rainy && !s.reduced) {
+      const k = (s.t % 11000) / 700;
+      if (k < 1) {
+        const sx = x0 + 50 - k * 30, sy = y0 + 4 + k * 10;
+        for (let i = 0; i < 5; i++) px(sx + i * 1.5, sy - i * 0.5, `rgba(255,250,220,${1 - i / 5})`);
+      }
+    }
+  }
+  // sol / luna
+  if (!s.rainy) {
+    if (s.phase === "day") {
+      r(x0 + 19, y0 + 2, 8, 8, "#fff2a8");
+      r(x0 + 18, y0 + 3, 10, 6, "#fff2a8");
+    } else if (s.phase === "dusk") {
+      // sol poniéndose detrás de las montañas
+      r(x0 + 35, y0 + 9, 10, 10, "#ffe08a");
+      r(x0 + 34, y0 + 10, 12, 8, "#ffe08a");
+      r(x0 + 36, y0 + 8, 8, 1, "#fff2b8");
+    } else {
+      r(x0 + 19, y0 + 2, 8, 8, "#f4f1d8");
+      r(x0 + 18, y0 + 3, 10, 6, "#f4f1d8");
+      r(x0 + 22, y0 + 3, 3, 2, "#d6d2b4");
+      r(x0 + 20, y0 + 7, 2, 1, "#d6d2b4");
+    }
+  }
+  // nubes que se mueven
+  const cloudCol = s.phase === "night" ? "#3a3570" : s.phase === "dusk" ? "#f2a48a" : "#ffffff";
+  const n = s.rainy ? 5 : 2;
+  for (let i = 0; i < n; i++) {
+    const speed = s.reduced ? 0 : s.t / (9000 + i * 4000);
+    const cx = x0 - 20 + ((((i * 37 + speed * 10) % (w + 30)) + w + 30) % (w + 30));
+    const cy = y0 + 5 + i * 5;
+    r(cx, cy, 16, 4, cloudCol);
+    r(cx + 3, cy - 2, 9, 3, cloudCol);
+    r(cx + 1, cy + 4, 14, 1, s.phase === "day" ? "#dfe9f5" : cloudCol);
+  }
+  // pájaros (de día)
+  if (s.phase === "day" && !s.rainy) {
+    for (let i = 0; i < 3; i++) {
+      const bx = s.reduced ? x0 + 30 + i * 6 : x0 + w + 10 - ((s.t / 90 + i * 9) % (w + 40));
+      const by = y0 + 14 + i * 3 + Math.round(Math.sin(s.t / 500 + i) * 1);
+      const up = s.reduced ? 0 : Math.floor(s.t / 180 + i) % 2;
+      px(bx, by + up, P.ink2);
+      px(bx + 1, by + 1, P.ink2);
+      px(bx + 2, by + up, P.ink2);
+    }
+  }
+
+  // montañas lejanas: cara iluminada a la izquierda, sombra a la derecha y nieve en las cumbres
+  const peaks: [number, number][] = [[x0 + 12, y0 + 7], [x0 + 31, y0 + 15], [x0 + 49, y0 + 4], [x0 + 66, y0 + 12]];
+  for (let x = x0; x < x0 + w; x++) {
+    let top = 999, pk = peaks[0];
+    for (const p of peaks) {
+      const y = p[1] + Math.abs(x - p[0]) * 0.9;
+      if (y < top) (top = y), (pk = p);
+    }
+    top = Math.round(top);
+    const shade = x > pk[0];
+    r(x, top, 1, y0 + h - top, shade ? L.farShade : L.far);
+    // la nieve baja más en el centro del pico y acaba en dientes
+    const depth = pk[1] < y0 + 10 ? 6 : 3;
+    const snowBottom = pk[1] + depth + ((x * 7) % 3 === 0 ? 1 : 0) - (Math.abs(x - pk[0]) > depth ? 1 : 0);
+    if (top < snowBottom) r(x, top, 1, snowBottom - top, shade ? L.snowShade : L.snow);
+  }
+  // colinas intermedias, redondeadas
+  const hill = (x: number) => Math.round(y0 + 33 + Math.sin((x - x0) * 0.1 + 0.5) * 3 + Math.sin((x - x0) * 0.27 + 1) * 1.2);
+  for (let x = x0; x < x0 + w; x++) r(x, hill(x), 1, y0 + h - hill(x), L.mid);
+  // cabaña en la colina: humo de día, ventana encendida de noche
+  const cbx = x0 + 10, cby = hill(x0 + 12) - 3;
+  const wall = s.phase === "day" ? "#7a4a35" : L.pine, roof = s.phase === "day" ? "#a2402f" : L.pine;
+  r(cbx, cby, 5, 3, wall);
+  r(cbx - 1, cby - 1, 7, 1, roof);
+  r(cbx, cby - 2, 5, 1, roof);
+  r(cbx + 1, cby - 3, 3, 1, roof);
+  px(cbx + 3, cby - 4, roof);
+  if (s.phase !== "day") px(cbx + 2, cby + 1, P.lampLight);
+  if (!s.reduced && !s.rainy)
+    for (let i = 0; i < 4; i++) {
+      const k = (s.t / 160 + i * 6) % 24;
+      const col = s.phase === "night" ? `rgba(160,160,200,${0.5 - k / 50})` : `rgba(255,255,255,${0.7 - k / 36})`;
+      px(cbx + 3 + Math.round(Math.sin(s.t / 700 + i) + k / 8), cby - 5 - k / 3, col);
+    }
+  // niebla entre las montañas
+  r(x0, y0 + 29, w, 2, L.haze);
+  if (s.rainy) r(x0, y0 + 31, w, 5, L.haze);
+
+  // bosque de pinos en primer plano
+  const pr = rng(23);
+  for (let x = x0 - 3; x < x0 + w + 3; ) {
+    const th = 9 + ((pr() * 9) | 0);
+    const base = y0 + h + 1;
+    const lit = pr() > 0.5;
+    for (let k = 0; k < th; k++) {
+      // tres "pisos" de ramas: el ancho crece y vuelve a encogerse un poco
+      const tier = k / th;
+      const hw = Math.floor(k * 0.42 - (k % 4 === 0 && k > 3 ? 1 : 0));
+      r(x - hw, base - th - 2 + k, hw * 2 + 1, 1, L.pine);
+      if (lit && hw > 0 && tier > 0.2) px(x - hw, base - th - 2 + k, L.pineLit);
+    }
+    r(x, base - 3, 1, 3, s.phase === "day" ? "#3a2a22" : L.pine);
+    x += 4 + ((pr() * 4) | 0);
+  }
+  r(x0, y0 + h - 2, w, 2, L.pine);
+
+  // luciérnagas entre los pinos
+  if (s.phase !== "day" && !s.rainy && !s.reduced) {
+    const fr = rng(31);
+    for (let i = 0; i < 7; i++) {
+      const fx = x0 + 3 + fr() * (w - 6) + Math.sin(s.t / 900 + i * 2) * 3;
+      const fy = y0 + h - 4 - fr() * 12 + Math.cos(s.t / 1100 + i) * 2;
+      const on = Math.sin(s.t / 400 + i * 2.3) > 0.2;
+      if (on) px(fx, fy, "#e8f57a");
+    }
+  }
+
+  // lluvia
+  if (s.rainy && !s.reduced) {
+    const rr = rng(11);
+    for (let i = 0; i < 40; i++) {
+      const rx = x0 + rr() * w;
+      const ry = y0 + (((rr() * h + s.t / 8) % h) | 0);
+      r(rx, ry, 1, 3, "rgba(220,230,255,0.55)");
+    }
+  }
+  c.restore();
+}
+
+function windowFrame(s: State) {
+  sky(s);
+  // marco
+  r(22, 20, 68, 4, P.woodDark);
+  r(22, 76, 68, 4, P.woodDark);
+  r(22, 20, 4, 60, P.woodDark);
+  r(86, 20, 4, 60, P.woodDark);
+  r(55, 24, 2, 52, P.woodDark);
+  r(26, 49, 60, 2, P.woodDark);
+  r(23, 21, 66, 1, P.woodLight);
+  // alféizar
+  r(18, 80, 76, 4, P.wood);
+  r(18, 80, 76, 1, P.woodLight);
+  // cactus
+  r(70, 72, 6, 8, P.redDark);
+  r(71, 64, 4, 8, P.green);
+  r(69, 66, 2, 3, P.green);
+  r(75, 67, 2, 3, P.green);
+  px(72, 66, P.greenDark);
+  px(73, 69, P.greenDark);
+  // cortinas
+  const sway = s.reduced ? 0 : Math.round(Math.sin(s.t / 1400));
+  for (const [x, dir] of [[14, 1], [88, -1]] as const) {
+    r(x, 16, 10, 66, P.red);
+    for (let i = 0; i < 10; i += 3) r(x + i, 16, 1, 66 + (i % 2 ? sway * dir : 0), P.redDark);
+    r(x, 80, 10, 2 + Math.max(0, sway * dir), P.red);
+  }
+  r(10, 14, 92, 3, P.woodDark);
+}
+
+function shelf(s: State, hover: boolean) {
+  const x0 = 102, y0 = 36, w = 48, h = 92;
+  r(x0, y0, w, h, P.woodDark);
+  r(x0 + 2, y0 + 2, w - 4, h - 4, "#9a7748");
+  const rand = rng(42);
+  const cols = [P.red, P.blue, P.teal, P.yellow, P.green, P.pink, P.cream, P.grey, P.hoodie];
+  const rows = [y0 + 4, y0 + 26, y0 + 48, y0 + 70];
+  rows.forEach((ry, ri) => {
+    let x = x0 + 3;
+    while (x < x0 + w - 6) {
+      const bw = 3 + ((rand() * 3) | 0);
+      const bh = 12 + ((rand() * 7) | 0);
+      if (rand() > 0.88) {
+        x += 3;
+        continue;
+      }
+      const col = cols[(rand() * cols.length) | 0];
+      // libro inclinado
+      if (rand() > 0.9 && x < x0 + w - 12) {
+        for (let i = 0; i < bh - 2; i++) r(x + ((i / 3) | 0), ry + 19 - i, bw, 1, col);
+        x += bw + 5;
+        continue;
+      }
+      const lift = hover && !s.reduced && (ri * 7 + x) % 5 === 0 ? Math.round(Math.sin(s.t / 160 + x) + 1) : 0;
+      r(x, ry + 20 - bh - lift, bw, bh, col);
+      r(x, ry + 22 - bh - lift, bw, 1, "rgba(0,0,0,0.25)");
+      r(x, ry + 20 - 4 - lift, bw, 1, "rgba(255,255,255,0.25)");
+      x += bw;
+    }
+    r(x0 + 2, ry + 20, w - 4, 2, P.wood);
+    r(x0 + 2, ry + 20, w - 4, 1, P.woodLight);
+  });
+  // encima: planta colgante y portátil cerrado
+  r(x0 + 4, y0 - 8, 8, 8, P.cream);
+  r(x0 + 4, y0 - 8, 8, 1, "#fff");
+  r(x0 + 2, y0 - 12, 12, 4, P.green);
+  r(x0 + 1, y0 - 8, 2, 14, P.green);
+  r(x0 + 13, y0 - 8, 2, 9, P.greenDark);
+  r(x0 + 26, y0 - 3, 16, 3, P.greyDark);
+  r(x0 + 26, y0 - 3, 16, 1, P.grey);
+}
+
+function clock(s: State) {
+  const cx = 166, cy = 24;
+  r(cx - 6, cy - 7, 13, 15, P.woodDark);
+  r(cx - 7, cy - 6, 15, 13, P.woodDark);
+  r(cx - 5, cy - 6, 11, 13, P.cream);
+  r(cx - 6, cy - 5, 13, 11, P.cream);
+  px(cx, cy - 5, P.ink);
+  px(cx, cy + 5, P.ink);
+  px(cx - 5, cy, P.ink);
+  px(cx + 5, cy, P.ink);
+  const line = (ang: number, len: number, col: string) => {
+    for (let i = 0; i <= len; i++)
+      px(Math.round(cx + Math.sin(ang) * i), Math.round(cy - Math.cos(ang) * i), col);
+  };
+  line(((s.hour % 12) + s.minute / 60) * (Math.PI / 6), 3, P.ink);
+  line(s.minute * (Math.PI / 30), 4, P.red);
+}
+
+function board(s: State, hover: boolean) {
+  const x0 = 186, y0 = 10, w = 76, h = 40;
+  r(x0, y0, w, h, P.wood);
+  r(x0 + 2, y0 + 2, w - 4, h - 4, P.paper);
+  r(x0 + 2, y0 + h - 4, w - 4, 2, "#e4dac2");
+  // título garabateado
+  r(x0 + 6, y0 + 6, 18, 2, P.blueDark);
+  r(x0 + 6, y0 + 10, 26, 1, P.greyDark);
+  r(x0 + 6, y0 + 14, 22, 1, P.greyDark);
+  r(x0 + 6, y0 + 18, 24, 1, P.greyDark);
+  r(x0 + 6, y0 + 22, 14, 1, P.greyDark);
+  // mini grafo
+  const nodes = [
+    [46, 9], [60, 14], [50, 24], [66, 28], [40, 28],
+  ];
+  const edges = [[0, 1], [0, 2], [1, 3], [2, 3], [2, 4]];
+  for (const [a, b] of edges) {
+    const [ax, ay] = nodes[a], [bx, by] = nodes[b];
+    const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+    for (let i = 0; i <= steps; i++)
+      px(x0 + Math.round(ax + ((bx - ax) * i) / steps), y0 + Math.round(ay + ((by - ay) * i) / steps), P.grey);
+  }
+  const active = s.reduced ? -1 : Math.floor(s.t / 700) % nodes.length;
+  nodes.forEach(([nx, ny], i) => {
+    const col = i === active || hover ? P.red : i % 2 ? P.teal : P.blue;
+    r(x0 + nx - 1, y0 + ny - 1, 3, 3, col);
+  });
+  // rotuladores
+  r(x0 + 8, y0 + h - 4, 6, 2, P.red);
+  r(x0 + 16, y0 + h - 4, 6, 2, P.blue);
+  // post-it
+  r(x0 + w - 14, y0 + h - 14, 9, 9, P.yellow);
+  r(x0 + w - 12, y0 + h - 11, 5, 1, "#b8932f");
+  r(x0 + w - 12, y0 + h - 9, 4, 1, "#b8932f");
+}
+
+function door(s: State) {
+  const x0 = 280, y0 = 46, w = 32, h = 82;
+  r(x0 - 2, y0 - 2, w + 4, h + 2, P.woodDark);
+  r(x0, y0, w, h, P.wood);
+  r(x0 + 4, y0 + 4, w - 8, 30, P.woodDark);
+  r(x0 + 5, y0 + 5, w - 10, 28, P.wood);
+  r(x0 + 4, y0 + 40, w - 8, 38, P.woodDark);
+  r(x0 + 5, y0 + 41, w - 10, 36, P.wood);
+  r(x0 + 4, y0 + 52, 3, 3, P.yellow);
+  // cartel "@"
+  r(x0 + 10, y0 + 12, 12, 10, P.cream);
+  r(x0 + 13, y0 + 14, 6, 6, P.teal);
+  r(x0 + 15, y0 + 16, 2, 2, P.cream);
+  // luz bajo la puerta por la noche
+  if (s.phase !== "day") r(x0, y0 + h - 1, w, 1, P.lampLight);
+}
+
+function desk(s: State) {
+  // mesa
+  r(172, 98, 102, 4, P.woodLight);
+  r(172, 101, 102, 2, P.woodDark);
+  r(174, 103, 4, 25, P.woodDark);
+  r(268, 103, 4, 25, P.woodDark);
+  r(180, 103, 22, 22, P.wood);
+  r(182, 106, 18, 7, P.woodDark);
+  r(182, 115, 18, 7, P.woodDark);
+  r(190, 109, 2, 1, P.yellow);
+  r(190, 118, 2, 1, P.yellow);
+}
+
+function lamp(s: State) {
+  const on = s.phase !== "day";
+  r(176, 95, 10, 3, P.greyDark);
+  r(180, 84, 2, 11, P.greyDark);
+  r(180, 84, 8, 2, P.greyDark);
+  r(184, 76, 10, 8, P.teal);
+  r(185, 77, 8, 1, "#7fd6cc");
+  r(186, 84, 6, 1, on ? P.lampLight : P.greyDark);
+}
+
+function monitor(s: State, hover: boolean) {
+  const x0 = 196, y0 = 62, w = 40, h = 28;
+  r(x0 - 2, y0 - 2, w + 4, h + 4, P.ink2);
+  r(x0, y0, w, h, "#121022");
+  // líneas de código que suben
+  const lines = 9;
+  const scroll = s.reduced ? 0 : Math.floor(s.t / 260);
+  const rand = rng(99);
+  const code: { indent: number; len: number; col: string }[] = [];
+  for (let i = 0; i < 64; i++)
+    code.push({
+      indent: ((rand() * 4) | 0) * 3,
+      len: 6 + ((rand() * 22) | 0),
+      col: [P.teal, P.pink, P.yellow, P.cream, P.blue, P.green][(rand() * 6) | 0],
+    });
+  for (let i = 0; i < lines; i++) {
+    const l = code[(scroll + i) % code.length];
+    r(x0 + 3 + l.indent, y0 + 3 + i * 3, Math.min(l.len, w - 6 - l.indent), 1, l.col);
+  }
+  if (Math.floor(s.t / 500) % 2 === 0) r(x0 + 3, y0 + 3 + lines * 3 - 3 + 1, 3, 1, P.cream);
+  if (hover) {
+    r(x0 + 1, y0 + 1, w - 2, 1, P.lamp);
+    r(x0 + 1, y0 + h - 2, w - 2, 1, P.lamp);
+  }
+  // pie y teclado
+  r(x0 + 17, y0 + h + 2, 6, 6, P.ink2);
+  r(x0 + 12, y0 + h + 7, 16, 2, P.ink2);
+  r(206, 96, 26, 2, P.greyDark);
+  r(207, 96, 24, 1, P.grey);
+  // ratón
+  r(236, 96, 3, 2, P.grey);
+}
+
+function mug(s: State) {
+  r(258, 92, 6, 6, P.red);
+  r(264, 93, 2, 3, P.red);
+  r(258, 92, 6, 1, "#5a2a20");
+  if (!s.reduced)
+    for (let i = 0; i < 3; i++) {
+      const k = (s.t / 90 + i * 10) % 30;
+      const sx = 260 + Math.round(Math.sin((s.t / 300) + i) * 1.4);
+      px(sx, 90 - k / 3, `rgba(255,255,255,${0.5 - k / 60})`);
+    }
+}
+
+function chair() {
+  r(256, 82, 4, 28, P.ink2);
+  r(236, 108, 24, 3, P.ink2);
+  r(246, 111, 3, 12, P.greyDark);
+  r(238, 123, 20, 2, P.greyDark);
+  px(238, 125, P.black);
+  px(257, 125, P.black);
+}
+
+function person(s: State) {
+  const looking = s.hover !== null;
+  const typing = !looking && !s.reduced;
+  const t = s.t;
+  const breathe = s.reduced ? 0 : Math.floor(t / 900) % 2;
+  // piernas: vaqueros, muslo sobre la silla y espinilla hasta el suelo
+  r(229, 102, 24, 6, P.jeans);
+  r(229, 102, 24, 1, P.jeansLight);
+  r(229, 107, 22, 1, P.jeansDark);
+  r(227, 102, 7, 20, P.jeans);
+  r(227, 102, 1, 20, P.jeansLight);
+  r(233, 108, 1, 14, P.jeansDark);
+  r(228, 110, 5, 1, P.jeansDark); // costura de la rodilla
+  r(224, 121, 11, 3, P.black);
+  r(224, 121, 4, 1, "#3a3846");
+  // torso: jersey negro
+  r(240, 84 + breathe, 14, 22 - breathe, P.sweater);
+  r(240, 84 + breathe, 2, 22 - breathe, P.sweaterDark);
+  r(252, 86 + breathe, 2, 18, P.sweaterLight);
+  r(240, 104, 14, 2, P.sweaterDark); // elástico de abajo
+  r(243, 83 + breathe, 7, 2, P.sweaterLight); // cuello
+  // cabeza
+  const hy = 70 + breathe;
+  r(240, hy, 12, 13, P.skin);
+  r(244, hy + 12, 5, 1, P.skinDark); // cuello en sombra
+  if (looking) {
+    // de frente
+    r(240, hy - 3, 12, 1, P.hair);
+    r(239, hy - 2, 14, 4, P.hair);
+    r(239, hy + 2, 2, 3, P.hair);
+    r(251, hy + 2, 2, 3, P.hair);
+    r(241, hy + 2, 4, 1, P.hair); // flequillo a un lado, algo desigual
+    px(242, hy + 3, P.hair);
+    // un par de mechones sueltos
+    px(244, hy - 5, P.hair);
+    px(247, hy - 5, P.hairLight);
+    px(253, hy, P.hair);
+    // reflejos y sombras
+    r(241, hy - 2, 3, 1, P.hairLight);
+    px(242, hy - 3, P.hairLight);
+    r(246, hy - 1, 2, 1, P.hairLight);
+    px(250, hy - 2, P.hairLight);
+    px(245, hy + 1, P.hairDark);
+    r(247, hy + 1, 4, 1, P.hairDark);
+    px(239, hy + 4, P.hairDark);
+    px(252, hy + 4, P.hairDark);
+    r(242, hy + 5, 2, 2, P.eye);
+    r(247, hy + 5, 2, 2, P.eye);
+    px(243, hy + 6, P.ink);
+    px(247, hy + 6, P.ink);
+    r(245, hy + 9, 2, 1, P.mouth);
+    // auriculares
+    r(241, hy - 4, 10, 1, P.ink2);
+    px(240, hy - 3, P.ink2);
+    px(251, hy - 3, P.ink2);
+    r(237, hy + 3, 2, 5, P.ink2);
+    r(253, hy + 3, 2, 5, P.ink2);
+  } else {
+    // de perfil, mirando al monitor: pelo corto
+    r(240, hy - 3, 11, 1, P.hair);
+    r(239, hy - 2, 14, 4, P.hair);
+    r(238, hy, 3, 2, P.hair); // flequillo hacia delante
+    r(249, hy + 2, 4, 6, P.hair); // lateral y nuca
+    r(251, hy + 8, 2, 1, P.hairDark);
+    // un par de mechones sueltos
+    px(242, hy - 4, P.hair);
+    px(243, hy - 4, P.hairLight);
+    px(253, hy - 1, P.hair);
+    px(237, hy + 1, P.hair);
+    // reflejos y sombras
+    r(241, hy - 2, 4, 1, P.hairLight);
+    px(244, hy - 3, P.hairLight);
+    px(250, hy - 1, P.hairLight);
+    r(241, hy + 2, 4, 1, P.hairDark);
+    px(239, hy + 1, P.hairDark);
+    r(252, hy + 3, 1, 4, P.hairDark);
+    const blink = Math.floor(t / 100) % 40 === 0;
+    if (blink) r(241, hy + 6, 2, 1, P.ink);
+    else {
+      r(241, hy + 5, 2, 2, P.eye);
+      px(241, hy + 6, P.ink);
+    }
+    px(239, hy + 7, P.skin); // nariz
+    r(240, hy + 9, 2, 1, P.mouth);
+    // auriculares: la diadema pasa por encima del pelo y baja por el lateral
+    // hasta el auricular, que tapa la oreja (a media cabeza, no en la nuca)
+    r(246, hy - 4, 4, 1, P.ink2);
+    r(247, hy - 3, 2, 5, P.ink2);
+    r(246, hy + 2, 4, 6, P.ink2);
+    r(247, hy + 3, 2, 4, "#3a3846");
+    px(247, hy + 3, P.greyDark);
+  }
+  // brazos al teclado
+  const a = typing ? Math.floor(t / 120) % 2 : 0;
+  r(226, 92 + a, 16, 3, P.sweaterLight);
+  r(224, 92 + a, 3, 3, P.skin);
+  r(228, 95 - a, 14, 3, P.sweater);
+  r(226, 95 - a, 3, 2, P.skin);
+  if (looking) {
+    // saluda con la mano
+    const wave = s.reduced ? 0 : Math.round(Math.sin(t / 120));
+    r(234, 80, 3, 12, P.sweaterLight);
+    r(233 + wave, 76, 4, 4, P.skin);
+  }
+}
+
+function plant(s: State) {
+  r(154, 114, 14, 14, P.redDark);
+  r(153, 114, 16, 3, P.red);
+  const sway = s.reduced ? 0 : Math.round(Math.sin(s.t / 900) * 1.2);
+  const leaves = [
+    [156, 100, 3, 14], [160, 94, 3, 20], [164, 102, 3, 12], [152, 104, 4, 3], [165, 98, 5, 3], [157, 96, 3, 3],
+  ];
+  leaves.forEach(([x, y, w, h], i) => r(x + (i % 2 ? sway : 0), y, w, h, i % 3 ? P.green : P.greenDark));
+}
+
+function rug() {
+  r(40, 146, 112, 22, P.redDark);
+  r(36, 148, 120, 18, P.redDark);
+  r(44, 149, 104, 16, P.red);
+  for (let x = 48; x < 146; x += 8) {
+    r(x, 152, 4, 2, P.yellow);
+    r(x + 4, 160, 4, 2, P.yellow);
+  }
+  for (let x = 38; x < 156; x += 3) {
+    px(x, 145, P.cream);
+    px(x, 168, P.cream);
+  }
+}
+
+// Gatos al estilo de la referencia: contorno oscuro, cabeza grande de frente,
+// orejas con rosa, ojos grandes y rayas de atigrado.
+type Fur = { o: string; b: string; d: string; l: string; s: string; w: string; e: string };
+const ORANGE: Fur = { o: "#4a2618", b: "#d98a42", d: "#b86e30", l: "#eeb578", s: "#9c5524", w: "#f6d2a2", e: "#9bd15a" };
+const GREY: Fur = { o: "#24212c", b: "#7d7a88", d: "#66636f", l: "#a5a2b0", s: "#45424f", w: "#c9c6d2", e: "#e0d25a" };
+
+// Leyenda: o contorno, b pelo, d sombra, l luz, s raya, w hocico/pecho claro,
+// p rosa (orejas), n nariz, e ojo, i pupila, k ojo cerrado.
+
+// Cabeza de frente (11 × 9). Ojos abiertos.
+const HEAD = [
+  "..o.....o..",
+  ".opo...opo.",
+  "obpbooobpbo",
+  "obbbsbsbbbo",
+  "obbbbsbbbbo",
+  "obeebbbeebo",
+  "obeiwnwiebo",
+  "obbbwwwbbbo",
+  ".ooooooooo.",
+];
+// Dormida: ojos cerrados.
+const HEAD_ZZZ = [
+  ...HEAD.slice(0, 5),
+  "obbbbbbbbbo",
+  "obkkwnwkkbo",
+  "obbbwwwbbbo",
+  ".ooooooooo.",
+];
+
+// Tumbado como un pan (26 × 11), la cabeza a la izquierda; la cola, rayada, por debajo.
+const LOAF = [
+  "..........................",
+  "..........................",
+  "..........ooooooooooo.....",
+  "..........obbsbbbsbbbboo..",
+  "..........bsbbbsbbbsbbbbo.",
+  "..........bsbbbsbbbsbbbbbo",
+  "..........bbbbbbbbbbbbbbbo",
+  "..........bbbbbbbbbbbbbbdo",
+  ".........obbbbbbbbbbbbbbdo",
+  ".ollollo.dddbsbsbsbsbsbbdo",
+  ".oooooooooooooooooooooooo.",
+];
+
+// Hecho una bola (22 × 11): lomo redondo, la cabeza apoyada delante.
+const BALL = [
+  "........oooooooo......",
+  "......oobsbbbsbboo....",
+  ".....obbsbbbsbbbsbo...",
+  "....obbbsbbbsbbbsbbo..",
+  "....obbbsbbbsbbbsbbbo.",
+  "....obbbbbbbbbbbbbbbbo",
+  "....obbbbbbbbbbbbbbbbo",
+  "....obbbbbbbbbbbbbbbdo",
+  "....obbbbbbbbbbbbbbbdo",
+  "...ollsbbsbbsbbsbbbddo",
+  "....oooooooooooooooooo",
+];
+
+// Sentado de frente (17 × 17), con la cola rodeando el costado.
+const SIT = [
+  ".................",
+  ".................",
+  ".................",
+  ".................",
+  ".................",
+  ".................",
+  ".................",
+  ".................",
+  ".................",
+  "..obbwwwwwbbo..o.",
+  "..obswwwwwsbo.obo",
+  ".obbswwwwwsbbooso",
+  ".obbsbwwwbsbboobo",
+  ".obbbbbwbbbbboobo",
+  ".obbbbbbbbbbbbbbo",
+  ".obblllolllbbbbo.",
+  "..ooooooooooooo..",
+];
+
+// Estirándose (30 × 16): el trasero arriba, la cola levantada y el lomo grueso;
+// la cabeza baja y las patas delanteras estiradas por delante.
+// Estirándose (30 × 16): el trasero arriba con la cola levantada, el lomo
+// bajando hasta el pecho, que casi toca el suelo, y las patas delanteras estiradas.
+const STRETCH = [
+  "..............................",
+  "..............................",
+  "...................oooooooobo.",
+  "...............oooobbbbsbbbbo.",
+  "............ooosbbbsbbbsbbbbo.",
+  "..........oobbbsbbbsbbbsbbbbo.",
+  ".........obbbbbsbbbsbbbsbbbbo.",
+  ".........obbbbbsbbbsbbbsbbbbo.",
+  "........obbbbbbbbbbbbbbbbbbdo.",
+  "........obbbbbbbbbddooobbobbo.",
+  "........obbbbbbbddooo.obbobbo.",
+  "........obbbbbddooo...obbobbo.",
+  "........obbbddooo.....obbobbo.",
+  "........obbdoo........osbosbo.",
+  "......................ollollo.",
+  "......................ooooooo.",
+];
+const STRETCH_TAIL = [".o.", "obo", "oso", "obo"];
+// Patas delanteras estiradas, por delante del pecho, con los dedos claros.
+const PAWS = [
+  "oooooooo......",
+  "olblbbbbbbbbbo",
+  "oooooooooooooo",
+];
+
+let flipW = 0; // ancho del dibujo cuando el gato mira al otro lado (0 = sin girar)
+let flipX = 0;
+function pixmap(x: number, y: number, map: string[], f: Fur) {
+  const col: Record<string, string> = {
+    o: f.o, b: f.b, d: f.d, l: f.l, s: f.s, w: f.w, p: P.pink, n: P.pink, e: f.e, i: P.ink, k: f.o,
+  };
+  map.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i];
+      if (ch === ".") continue;
+      const gx = flipW ? flipX + flipW - 1 - (x - flipX + i) : x + i;
+      px(gx, y + j, col[ch]);
+    }
+  });
+}
+
+// Durmiendo (pan o bola). Al respirar, el lomo sube un píxel.
+function sleeping(s: State, x: number, y: number, f: Fur, phase: number, ball: boolean) {
+  const br = s.reduced ? 0 : Math.floor((s.t + phase) / 1100) % 2;
+  if (ball) {
+    pixmap(x + 2, y - 1 - br, BALL.slice(0, 5), f);
+    pixmap(x + 2, y - 1 + 5, BALL.slice(5), f);
+    if (br) pixmap(x + 2, y + 3, [BALL[4]], f);
+    pixmap(x + 2, y + 1, HEAD_ZZZ, f);
+  } else {
+    pixmap(x, y - 1 - br, LOAF.slice(0, 6), f);
+    pixmap(x, y - 1 + 6, LOAF.slice(6), f);
+    if (br) pixmap(x, y + 4, [LOAF[5]], f);
+    pixmap(x, y - 1, HEAD_ZZZ, f);
+  }
+}
+
+// Estirándose. La cola se balancea y las patas delanteras abren los dedos.
+function stretching(s: State, x: number, y: number, f: Fur, k: number) {
+  const sx = x - 2, sy = y - 6;
+  const sway = s.reduced ? 0 : Math.round(Math.sin(k / 260));
+  // al principio y al final baja y sube el trasero un píxel: se nota el esfuerzo
+  const deep = !s.reduced && k > 300 && k < STRETCH_MS - 300 ? 1 : 0;
+  pixmap(sx, sy + 9, STRETCH.slice(9), f);
+  pixmap(sx, sy + 1 - deep, STRETCH.slice(0, 9), f);
+  pixmap(sx + 26 + sway, sy - 1 - deep, STRETCH_TAIL.slice(0, 2), f);
+  pixmap(sx + 26, sy + 1 - deep, STRETCH_TAIL.slice(2), f);
+  pixmap(sx + 2, sy + 4, HEAD_ZZZ, f);
+  pixmap(sx, sy + 13, PAWS, f);
+}
+
+function sitting(s: State, x: number, y: number, f: Fur) {
+  const sx = x + 5, sy = y - 7;
+  pixmap(sx, sy, SIT, f);
+  pixmap(sx + 2, sy, HEAD, f);
+  // la punta de la cola se mueve
+  if (!s.reduced && Math.floor(s.t / 350) % 2) pixmap(sx + 16, sy + 8, ["o"], f), pixmap(sx + 15, sy + 9, ["b"], f);
+}
+
+// Lo que hace cada gato: duerme (pan o bola) y, al pulsarlo o de vez en
+// cuando, se estira y (si lo has despertado tú) se sienta un momento.
+export type CatAnim = { start: number; ball: boolean; sit: boolean };
+export const STRETCH_MS = 2400;
+export const SIT_MS = 1600;
+
+function cat(s: State, a: CatAnim, x: number, y: number, f: Fur, phase: number, flip: boolean) {
+  const k = s.t - a.start;
+  flipW = flip ? 30 : 0;
+  flipX = x - 2;
+  let sleeps = false;
+  if (a.start && k >= 0 && k < STRETCH_MS) stretching(s, x, y, f, k);
+  else if (a.start && a.sit && k >= 0 && k < STRETCH_MS + SIT_MS) sitting(s, x, y, f);
+  else {
+    sleeping(s, x, y, f, phase, a.ball);
+    sleeps = true;
+  }
+  flipW = 0;
+  return sleeps;
+}
+
+// Los dos gatos en la alfombra: el gris detrás (mirando a la derecha), el naranja delante.
+function cats2(s: State) {
+  const o = cats.orange, g = cats.grey;
+  const gSleeps = cat(s, s.cat.grey, g.x, g.y, GREY, 550, true);
+  const oSleeps = cat(s, s.cat.orange, o.x, o.y, ORANGE, 0, false);
+  // zetas sobre la cabeza del que duerma
+  if (!s.reduced && (gSleeps || oSleeps)) {
+    const [zx0, zy0, dir] = gSleeps ? [g.x + 24, g.y - 4, 1] : [o.x - 2, o.y - 4, -1];
+    const z = (s.t / 1200) % 3;
+    for (let i = 0; i < 3; i++) {
+      const k = (z + i) % 3;
+      const zx = zx0 + dir * k * 3, zy = zy0 - k * 5;
+      const col = `rgba(70,96,140,${1 - k / 3})`;
+      r(zx, zy, 3, 1, col);
+      px(zx + 1, zy + 1, col);
+      r(zx, zy + 2, 3, 1, col);
+    }
+  }
+}
+
+function dust(s: State) {
+  if (s.phase !== "day" || s.reduced || s.rainy) return;
+  // haz de luz de la ventana sobre el suelo
+  c.fillStyle = "rgba(255,240,190,0.10)";
+  c.beginPath();
+  c.moveTo(26, 80);
+  c.lineTo(86, 80);
+  c.lineTo(150, 172);
+  c.lineTo(56, 172);
+  c.closePath();
+  c.fill();
+  const rand = rng(5);
+  for (let i = 0; i < 16; i++) {
+    const bx = 40 + rand() * 90, by = 90 + rand() * 70;
+    const dx = Math.sin(s.t / 2000 + i) * 6, dy = Math.cos(s.t / 2600 + i * 2) * 5;
+    px(bx + dx, by + dy, "rgba(255,248,220,0.7)");
+  }
+}
+
+// ---------- luz ----------
+
+let lightCanvas: HTMLCanvasElement | null = null;
+
+function lighting(s: State) {
+  const dark = s.phase === "night" ? 0.58 : s.phase === "dusk" ? 0.28 : 0;
+  if (!dark) return;
+  if (!lightCanvas) {
+    lightCanvas = document.createElement("canvas");
+    lightCanvas.width = W;
+    lightCanvas.height = H;
+  }
+  const l = lightCanvas.getContext("2d")!;
+  l.globalCompositeOperation = "source-over";
+  l.clearRect(0, 0, W, H);
+  l.fillStyle = s.phase === "night" ? `rgba(14,10,40,${dark})` : `rgba(60,30,80,${dark})`;
+  l.fillRect(0, 0, W, H);
+  l.globalCompositeOperation = "destination-out";
+  const flick = s.reduced ? 1 : 0.96 + Math.sin(s.t / 90) * 0.02 + Math.sin(s.t / 37) * 0.02;
+  const hole = (x: number, y: number, rad: number, a: number) => {
+    const g = l.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, `rgba(0,0,0,${a})`);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    l.fillStyle = g;
+    l.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  };
+  hole(189, 92, 60 * flick, 0.95);
+  hole(216, 76, 34, 0.7);
+  hole(56, 50, 40, 0.5);
+  c.drawImage(lightCanvas, 0, 0);
+  // toque cálido de la lámpara
+  const g = c.createRadialGradient(189, 92, 0, 189, 92, 52);
+  g.addColorStop(0, "rgba(255,190,110,0.22)");
+  g.addColorStop(1, "rgba(255,190,110,0)");
+  c.fillStyle = g;
+  c.fillRect(120, 30, 140, 120);
+}
+
+// ---------- selección ----------
+
+function brackets(h: Hotspot, t: number, reduced: boolean) {
+  const o = reduced ? 0 : Math.floor(t / 250) % 2;
+  const x0 = h.x - 1 - o, y0 = h.y - 1 - o, x1 = h.x + h.w + o, y1 = h.y + h.h + o;
+  const L = 5;
+  const col = P.lampLight;
+  for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+    r(sx > 0 ? x : x - L + 1, y, L, 1, col);
+    r(x, sy > 0 ? y : y - L + 1, 1, L, col);
+  }
+}
+
+// Si hay un sprite para ese objeto, se dibuja ese; si no, el procedural.
+function sprite(s: State, id: string, x: number, y: number, fallback: () => void, frames = 1, fps = 4) {
+  const img = s.sprites[id];
+  if (!img) return fallback();
+  const fw = img.width / frames;
+  const f = s.reduced ? 0 : Math.floor((s.t / 1000) * fps) % frames;
+  c.drawImage(img, f * fw, 0, fw, img.height, x, y, fw, img.height);
+}
+
+export function draw(ctx: CanvasRenderingContext2D, s: State) {
+  c = ctx;
+  c.imageSmoothingEnabled = false;
+  if (s.sprites.background) c.drawImage(s.sprites.background, 0, 0);
+  else {
+    wall();
+    floor();
+  }
+  sprite(s, "window", 10, 14, () => windowFrame(s));
+  sprite(s, "shelf", 100, 24, () => shelf(s, s.hover === "shelf"));
+  sprite(s, "clock", 159, 17, () => clock(s));
+  sprite(s, "board", 186, 10, () => board(s, s.hover === "board"));
+  sprite(s, "door", 278, 44, () => door(s));
+  dust(s);
+  sprite(s, "rug", 36, 145, rug);
+  sprite(s, "plant", 152, 94, () => plant(s), 2, 2);
+  sprite(s, "desk", 172, 98, () => desk(s));
+  sprite(s, "lamp", 176, 76, () => lamp(s));
+  sprite(s, "monitor", 194, 60, () => monitor(s, s.hover === "pc"));
+  sprite(s, "mug", 258, 88, () => mug(s));
+  sprite(s, "chair", 236, 82, chair);
+  sprite(s, s.hover ? "player-look" : "player", 222, 66, () => person(s), 2, 6);
+  sprite(s, "cats", 66, 132, () => cats2(s), 2, 2);
+  lighting(s);
+  const h = hotspots.find((h) => h.id === s.hover);
+  if (h) brackets(h, s.t, s.reduced);
+}

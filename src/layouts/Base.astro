@@ -1,0 +1,286 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+  home?: boolean;
+}
+const { title, description = "Portfolio de Adam Kowalczyk: proyectos, apuntes y papers.", home = false } = Astro.props;
+const fullTitle = title ? `${title} · Adam Kowalczyk` : "Adam Kowalczyk · Portfolio";
+const path = Astro.url.pathname;
+const nav = [
+  { href: "/proyectos", label: "Proyectos" },
+  { href: "/apuntes", label: "Apuntes" },
+  { href: "/sobre-mi", label: "Sobre mí" },
+  { href: "/contacto", label: "Contacto" },
+];
+const canonical = new URL(path, Astro.site);
+import Avatar from "../components/Avatar.astro";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta name="theme-color" content="#16131f" />
+    <script is:inline>
+      // Tema guardado (claro/oscuro) antes de pintar, para no parpadear
+      document.documentElement.classList.add("js");
+      const t = localStorage.getItem("theme");
+      if (t) document.documentElement.dataset.theme = t;
+      // Si venimos de la transición pixelada, empezamos cubiertos (ver src/lib/pixel-wipe.ts)
+      try {
+        if (sessionStorage.getItem("pixel-wipe")) {
+          sessionStorage.removeItem("pixel-wipe");
+          if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+            document.documentElement.classList.add("wipe-in");
+        }
+      } catch {}
+    </script>
+  </head>
+  <body class:list={{ home }}>
+    <a class="skip" href="#contenido">Saltar al contenido</a>
+    <header class="site-header">
+      <div class="wrap bar">
+        <a class="brand pixel" href="/" aria-label="Inicio: la habitación">
+          <Avatar size={22} />
+          <span>adam<span class="dim">.kowalczyk</span></span>
+        </a>
+        <nav aria-label="Principal">
+          {
+            nav.map((n) => (
+              <a href={n.href} aria-current={path.startsWith(n.href) ? "page" : undefined}>
+                {n.label}
+              </a>
+            ))
+          }
+          <button class="theme" type="button" data-theme-toggle aria-label="Cambiar tema claro u oscuro">
+            <svg class="sun" viewBox="0 0 8 8" width="16" height="16" aria-hidden="true" shape-rendering="crispEdges">
+              <path d="M3 0h2v1H3zM1 1h2v1H1zM5 1h2v1H5zM0 3h1v2H0zM7 3h1v2H7zM1 6h2v1H1zM5 6h2v1H5zM3 7h2v1H3z" fill="currentColor"></path>
+              <rect x="2" y="2" width="4" height="4" fill="currentColor"></rect>
+            </svg>
+            <svg class="moon" viewBox="0 0 8 8" width="16" height="16" aria-hidden="true" shape-rendering="crispEdges">
+              <path d="M3 0h3v1H3zM2 1h2v1H2zM1 2h2v1H1zM1 3h2v2H1zM1 5h3v1H1zM2 6h5v1H2zM3 7h3v1H3zM6 5h2v1H6z" fill="currentColor"></path>
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main id="contenido">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap foot">
+        <span class="pixel">© {new Date().getFullYear()} Adam Kowalczyk Holtsova</span>
+        <span>
+          <a href="https://github.com/kowyy">GitHub</a> ·
+          <a href="https://www.linkedin.com/in/adam-kowalczyk-holtsova">LinkedIn</a> ·
+          <a href="/rss.xml">RSS</a>
+        </span>
+      </div>
+    </footer>
+    <script>
+      import { wipeIn, clearWipe } from "../lib/pixel-wipe";
+
+      wipeIn();
+      addEventListener("pageshow", (e) => e.persisted && clearWipe());
+
+      // Tema claro/oscuro: la página nueva crece desde el botón en escalones de píxel.
+      const btn = document.querySelector<HTMLButtonElement>("[data-theme-toggle]");
+      const root = document.documentElement;
+      const isDark = () =>
+        root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      const apply = () => {
+        root.dataset.theme = isDark() ? "light" : "dark";
+        localStorage.setItem("theme", root.dataset.theme);
+      };
+
+      // Círculo "pixelado": polígono en escalera, con la rejilla centrada en el botón.
+      const CELL = 18;
+      function stairCircle(cx: number, cy: number, R: number) {
+        const n = Math.ceil(R / CELL);
+        if (n === 0) return `polygon(${cx}px ${cy}px, ${cx}px ${cy}px, ${cx}px ${cy}px)`;
+        const right: string[] = [], left: string[] = [];
+        for (let j = -n; j < n; j++) {
+          const mid = (j + 0.5) * CELL;
+          const hw = Math.round(Math.sqrt(Math.max(0, R * R - mid * mid)) / CELL) * CELL;
+          const y0 = cy + j * CELL, y1 = y0 + CELL;
+          right.push(`${cx + hw}px ${y0}px`, `${cx + hw}px ${y1}px`);
+          left.unshift(`${cx - hw}px ${y1}px`, `${cx - hw}px ${y0}px`);
+        }
+        return `polygon(${[...right, ...left].join(",")})`;
+      }
+
+      btn?.addEventListener("click", () => {
+        btn.classList.remove("spin");
+        void btn.offsetWidth;
+        btn.classList.add("spin");
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!document.startViewTransition || reduced) return apply();
+        const b = btn.getBoundingClientRect();
+        const cx = Math.round(b.left + b.width / 2), cy = Math.round(b.top + b.height / 2);
+        const R = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) + CELL;
+        root.classList.add("theme-vt");
+        const vt = document.startViewTransition(apply);
+        vt.ready.then(() => {
+          // un fotograma por escalón: cada radio es un polígono distinto
+          const steps = 22;
+          const frames = Array.from({ length: steps + 1 }, (_, i) => {
+            const k = i / steps;
+            return { clipPath: stairCircle(cx, cy, R * k * k * (3 - 2 * k)) };
+          });
+          root.animate(frames, {
+            duration: 640,
+            easing: "linear",
+            pseudoElement: "::view-transition-new(root)",
+          });
+        });
+        vt.finished.finally(() => root.classList.remove("theme-vt"));
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  .skip {
+    position: absolute;
+    left: -999px;
+    top: 0.5rem;
+    z-index: 100;
+    padding: 0.4rem 0.8rem;
+    background: var(--accent);
+    color: var(--bg);
+  }
+  .skip:focus {
+    left: 0.5rem;
+  }
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .home .site-header {
+    position: static;
+    border-bottom-color: transparent;
+    background: transparent;
+    backdrop-filter: none;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.5rem;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 1.15rem;
+  }
+  .brand svg {
+    image-rendering: pixelated;
+  }
+  .dim {
+    color: var(--muted);
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem 1.1rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  nav a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.95rem;
+  }
+  nav a:hover,
+  nav a[aria-current="page"] {
+    color: var(--text);
+  }
+  nav a[aria-current="page"] {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .theme {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .theme:hover {
+    color: var(--accent);
+  }
+  .theme .moon {
+    display: none;
+  }
+  :global(:root[data-theme="light"]) .theme .sun {
+    display: none;
+  }
+  :global(:root[data-theme="light"]) .theme .moon {
+    display: block;
+  }
+  @media (prefers-color-scheme: light) {
+    :global(:root:not([data-theme])) .theme .sun {
+      display: none;
+    }
+    :global(:root:not([data-theme])) .theme .moon {
+      display: block;
+    }
+  }
+  .theme.spin svg {
+    animation: spin 0.5s steps(8);
+  }
+  @keyframes spin {
+    from {
+      rotate: -180deg;
+      scale: 0.4;
+    }
+  }
+  .site-footer {
+    margin-top: 4rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-block: 1.5rem;
+  }
+  @media (max-width: 560px) {
+    .brand .dim {
+      display: none;
+    }
+    nav {
+      gap: 0.2rem 0.8rem;
+    }
+    nav a {
+      font-size: 0.88rem;
+    }
+  }
+</style>

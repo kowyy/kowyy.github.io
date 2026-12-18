@@ -1,0 +1,367 @@
+---
+// Simulador de la sincronización de Journey: un archivo por dispositivo,
+// fusión por registro con "gana el updatedAt más alto" y el arreglo del reloj atrasado.
+---
+
+<figure class="sim" data-sim>
+  <div class="controls">
+    <label><input type="checkbox" data-skew checked /> Reloj del móvil 5 min atrasado</label>
+    <label><input type="checkbox" data-mono /> <code>updatedAt</code> monótono</label>
+    <button type="button" class="ghost" data-reset>Reiniciar</button>
+  </div>
+
+  <div class="devices">
+    <section class="dev" data-dev="pc">
+      <header><b class="pixel">PC</b><span data-clock></span></header>
+      <p class="file"><code>data.pc.json</code></p>
+      <ul data-list></ul>
+    </section>
+
+    <div class="mid">
+      <button type="button" class="sync" data-sync>
+        <span class="pixel">Syncthing</span>
+        <svg viewBox="0 0 16 13" width="42" height="34" aria-hidden="true" shape-rendering="crispEdges">
+          <path d="M1 2h10v2H1zM11 0h1v6h-1zM12 1h1v4h-1zM13 2h1v2h-1zM5 9h10v2H5zM4 7h1v6H4zM3 8h1v4H3zM2 9h1v2H2z" fill="currentColor"></path>
+        </svg>
+        <small>sincronizar</small>
+      </button>
+    </div>
+
+    <section class="dev" data-dev="movil">
+      <header><b class="pixel">Móvil</b><span data-clock></span></header>
+      <p class="file"><code>data.movil.json</code></p>
+      <ul data-list></ul>
+    </section>
+  </div>
+
+  <ol class="log" data-log aria-live="polite"></ol>
+
+  <figcaption>
+    Pulsa una tarea en un dispositivo para marcarla o desmarcarla, y luego sincroniza. Cada acción avanza el reloj
+    real un minuto. Prueba esto: marca <em>Correr</em> en el PC, sincroniza, desmárcala en el móvil y vuelve a
+    sincronizar. Hazlo con y sin <code>updatedAt</code> monótono.
+  </figcaption>
+</figure>
+
+<script>
+  type Rec = { id: string; title: string; done: boolean; updatedAt: number; realAt: number };
+  type Dev = { name: "pc" | "movil"; label: string; own: Map<string, Rec>; seen: Map<string, Rec> };
+
+  const MIN = 60_000;
+  const START = Date.UTC(2026, 0, 1, 10, 0);
+  const SEED: Rec[] = [
+    { id: "t1", title: "Correr", done: false, updatedAt: START - 60 * MIN, realAt: 0 },
+    { id: "t2", title: "Leer 20 páginas", done: false, updatedAt: START - 60 * MIN, realAt: 0 },
+    { id: "t3", title: "Comprar pan", done: true, updatedAt: START - 60 * MIN, realAt: 0 },
+  ];
+
+  const fig = document.querySelector<HTMLElement>("[data-sim]")!;
+  const skewEl = fig.querySelector<HTMLInputElement>("[data-skew]")!;
+  const monoEl = fig.querySelector<HTMLInputElement>("[data-mono]")!;
+  const logEl = fig.querySelector<HTMLElement>("[data-log]")!;
+
+  let now = START;
+  let devs: Record<"pc" | "movil", Dev>;
+  let pending = { pc: new Set<string>(), movil: new Set<string>() };
+  const clone = (m: Map<string, Rec>) => new Map([...m].map(([k, v]) => [k, { ...v }]));
+
+  function reset() {
+    now = START;
+    const base = new Map(SEED.map((r) => [r.id, { ...r }]));
+    devs = {
+      pc: { name: "pc", label: "PC", own: clone(base), seen: clone(base) },
+      movil: { name: "movil", label: "Móvil", own: clone(base), seen: clone(base) },
+    };
+    pending = { pc: new Set(), movil: new Set() };
+    logEl.innerHTML = "";
+    log("Los dos dispositivos empiezan con los mismos datos.");
+    render();
+  }
+
+  const clockOf = (d: Dev) => now - (d.name === "movil" && skewEl.checked ? 5 * MIN : 0);
+  const fmt = (t: number) => {
+    const d = new Date(t);
+    const ms = t % MIN;
+    return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}${ms ? `<small>+${ms} ms</small>` : ""}`;
+  };
+  function log(html: string, kind = "") {
+    const li = document.createElement("li");
+    li.className = kind;
+    li.innerHTML = html;
+    logEl.prepend(li);
+  }
+
+  // Vista de un dispositivo = fusión de su archivo con la última copia del otro.
+  function merged(d: Dev) {
+    const out = clone(d.seen);
+    for (const r of d.own.values()) {
+      const o = out.get(r.id);
+      // un cambio local aún sin sincronizar se ve tal cual en su dispositivo
+      if (!o || r.updatedAt > o.updatedAt || pending[d.name].has(r.id)) out.set(r.id, { ...r });
+    }
+    return out;
+  }
+
+  function toggle(d: Dev, id: string) {
+    now += MIN;
+    const view = merged(d);
+    const prev = view.get(id)!;
+    const local = clockOf(d);
+    const t = monoEl.checked ? Math.max(local, prev.updatedAt + 1) : local;
+    const rec = { ...prev, done: !prev.done, updatedAt: t, realAt: now };
+    pending[d.name].add(id);
+    d.own = view;
+    d.own.set(id, rec);
+    const bumped = t !== local ? ` (su reloj marca ${fmt(local)}, pero el anterior era ${fmt(prev.updatedAt)}: se usa ${fmt(t)})` : "";
+    log(`<b>${d.label}</b> ${rec.done ? "marca" : "desmarca"} «${rec.title}» con <code>updatedAt</code> ${fmt(t)}${bumped}.`);
+    render();
+  }
+
+  function sync() {
+    now += MIN;
+    const { pc, movil } = devs;
+    pc.seen = clone(movil.own);
+    movil.seen = clone(pc.own);
+    const result = merged(pc);
+    for (const d of [pc, movil]) {
+      for (const id of pending[d.name]) {
+        const mine = d.own.get(id)!;
+        const win = result.get(id)!;
+        if (win.updatedAt === mine.updatedAt) continue;
+        const other = d === pc ? movil : pc;
+        const wasNewest = mine.realAt > win.realAt;
+        log(
+          `<b>Conflicto en «${win.title}»</b>: ${other.label} tiene ${fmt(win.updatedAt)} y ${d.label} ${fmt(mine.updatedAt)}, así que gana ${other.label}. ` +
+            (wasNewest
+              ? `Pero el cambio de ${d.label} era el más reciente: su reloj lo hacía parecer más viejo y <b>se pierde</b>.`
+              : "Era el cambio más reciente, así que está bien."),
+          wasNewest ? "bad" : "",
+        );
+      }
+    }
+    pending = { pc: new Set(), movil: new Set() };
+    const agree = [...result].every(([id, r]) => merged(movil).get(id)!.done === r.done);
+    log(`Sincronizado. ${agree ? "Los dos dispositivos ven lo mismo." : "Todavía difieren."}`, "ok");
+    render(true);
+  }
+
+  function render(flash = false) {
+    for (const d of Object.values(devs)) {
+      const sec = fig.querySelector<HTMLElement>(`[data-dev="${d.name}"]`)!;
+      sec.querySelector("[data-clock]")!.innerHTML = `reloj ${fmt(clockOf(d))}`;
+      const ul = sec.querySelector("[data-list]")!;
+      ul.innerHTML = "";
+      for (const r of merged(d).values()) {
+        const li = document.createElement("li");
+        li.innerHTML = `<button type="button" aria-pressed="${r.done}"><i></i><span>${r.title}</span><time>${fmt(r.updatedAt)}</time></button>`;
+        li.querySelector("button")!.addEventListener("click", () => toggle(d, r.id));
+        ul.append(li);
+      }
+      if (flash) {
+        sec.classList.remove("flash");
+        void sec.offsetWidth;
+        sec.classList.add("flash");
+      }
+    }
+  }
+
+  fig.querySelector("[data-sync]")!.addEventListener("click", sync);
+  fig.querySelector("[data-reset]")!.addEventListener("click", reset);
+  skewEl.addEventListener("change", () => render());
+  monoEl.addEventListener("change", () =>
+    log(monoEl.checked ? "Ahora <code>updatedAt = max(reloj, anterior + 1)</code>." : "Ahora <code>updatedAt = reloj</code>."),
+  );
+  reset();
+</script>
+
+<style>
+  .sim {
+    margin: 2rem 0;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    font-size: 0.9rem;
+    margin-bottom: 1rem;
+  }
+  .controls input {
+    accent-color: var(--accent);
+  }
+  .ghost {
+    margin-left: auto;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.2rem 0.6rem;
+    cursor: pointer;
+  }
+  .devices {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+  .dev {
+    padding: 0.75rem;
+    background: var(--bg);
+    border: 2px solid var(--line);
+    border-radius: 8px;
+  }
+  .dev.flash {
+    animation: flash 0.6s;
+  }
+  @keyframes flash {
+    from {
+      border-color: var(--accent-2);
+    }
+  }
+  .dev header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .dev header b {
+    font-size: 1.15rem;
+  }
+  .dev header span {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .file {
+    margin: 0 0 0.5rem;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .dev ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+  .dev :global(li button) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .dev :global(li button:hover) {
+    border-color: var(--accent);
+  }
+  .dev :global(li i) {
+    width: 0.9rem;
+    height: 0.9rem;
+    border: 2px solid var(--muted);
+  }
+  .dev :global(li button[aria-pressed="true"] i) {
+    background: var(--accent-2);
+    border-color: var(--accent-2);
+  }
+  .dev :global(li button[aria-pressed="true"] span) {
+    text-decoration: line-through;
+    color: var(--muted);
+  }
+  .dev :global(time) {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .dev :global(small) {
+    color: var(--accent);
+    margin-left: 2px;
+  }
+  .mid {
+    display: grid;
+    place-items: center;
+  }
+  .sync {
+    display: grid;
+    justify-items: center;
+    gap: 0.15rem;
+    padding: 0.6rem 0.8rem;
+    color: var(--accent-2);
+    background: var(--bg);
+    border: 2px solid var(--accent-2);
+    box-shadow: 3px 3px 0 var(--accent-2);
+    cursor: pointer;
+    font: inherit;
+  }
+  .sync:active {
+    translate: 2px 2px;
+    box-shadow: 1px 1px 0 var(--accent-2);
+  }
+  .sync svg {
+    image-rendering: pixelated;
+  }
+  .sync small {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .log {
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0.5rem 0.75rem;
+    max-height: 11rem;
+    overflow-y: auto;
+    font-size: 0.85rem;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .log :global(li) {
+    padding: 0.25rem 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .log :global(li:first-child) {
+    animation: in 0.3s;
+  }
+  .log :global(li.bad) {
+    color: var(--accent-3);
+  }
+  .log :global(li.ok) {
+    color: var(--accent-2);
+  }
+  @keyframes in {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  figcaption {
+    margin-top: 0.75rem;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  @media (max-width: 640px) {
+    .devices {
+      grid-template-columns: 1fr;
+    }
+    .sync {
+      grid-auto-flow: column;
+      align-items: center;
+    }
+    .sync svg {
+      rotate: 90deg;
+    }
+  }
+</style>
