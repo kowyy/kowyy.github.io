@@ -1,0 +1,63 @@
+---
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+---
+<screen-zones>
+  <Figure title="04 / Una estrella sobre negro" caption="Desplaza la estrella. Arriba se ven las zonas que reciben energía y abajo, la imagen resultante. El halo está exagerado para que se distinga.">
+    <svg viewBox="0 0 480 240" role="img" aria-label="Comparación entre el mapa de iluminación y el negro alrededor de un punto blanco">
+      {[0,126].map((y,i)=><g transform={`translate(0 ${y})`}>
+        <rect width="480" height="114" fill="#080810"/>
+        <g data-layer={i}></g>
+        <path data-star transform="translate(210 57)" fill="white" d="M0 -12L3 -3L12 0L3 3L0 12L-3 3L-12 0L-3 -3Z"/>
+      </g>)}
+    </svg>
+    <div class="controls" slot="controls">
+      <div class="choices">
+        <button data-cols="1">LCD global</button>
+        <button data-cols="8" aria-pressed="true">32 zonas</button>
+        <button data-cols="24">288 zonas</button>
+        <button data-cols="0">OLED</button>
+      </div>
+      <Slider label="Posición" name="position" min={12} max={468} value={210}/>
+      <output class="reading"></output>
+    </div>
+  </Figure>
+</screen-zones>
+<style>screen-zones {display:block}</style>
+<script>
+  for(const panel of document.querySelectorAll('screen-zones')){
+    const position=panel.querySelector('input')!;
+    const modes=panel.querySelectorAll<HTMLButtonElement>('button');
+    let cols=8;
+    function draw(){
+      const x=position.valueAsNumber;
+      const rows=Math.max(1,cols/2);
+      const w=480/cols, h=114/rows;
+      let count=0;
+      panel.querySelectorAll('[data-star]').forEach(star=>star.setAttribute('transform',`translate(${x} 57)`));
+      panel.querySelectorAll('[data-layer]').forEach((layer,index)=>{
+        layer.replaceChildren();
+        for(let i=0;i<cols;i++) for(let j=0;j<rows;j++){
+          const dx=Math.abs((i+.5)*w-x),dy=Math.abs((j+.5)*h-57);
+          const on=(dx<w/2+12 && dy<h/2+3) || (dx<w/2+3 && dy<h/2+12);
+          if(index && !on) continue;
+          if(!index && on) count++;
+          const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+          rect.setAttribute('x',String(i*w));rect.setAttribute('y',String(j*h));
+          rect.setAttribute('width',String(w));rect.setAttribute('height',String(h));
+          rect.setAttribute('fill',index?'#303043':on?'#76bcb8':'#181926');
+          if(!index) rect.setAttribute('stroke','#080810');
+          layer.append(rect);
+        }
+      });
+      panel.querySelector('output')!.value=cols?`Zonas encendidas · ${count} / ${cols*rows}`:'Emisión individual · sin luz de fondo';
+    }
+    modes.forEach(button=>button.onclick=()=>{
+      cols=Number(button.dataset.cols);
+      modes.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+      draw();
+    });
+    position.oninput=draw;
+    draw();
+  }
+</script>

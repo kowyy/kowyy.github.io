@@ -1,0 +1,65 @@
+---
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+const rgb=[255,163,66];
+const colors=["#ff5349","#35cc86","#5892ff"];
+const rows=Array.from({length:18},(_,y)=>Array.from({length:24},(_,x)=>{
+  const sun=(x-14)**2+(y-8)**2<=22;
+  if(y>=12) {
+    if(x<3-(y-12) || x>18+(y-12)) return "#282241";
+    if(Math.abs(x-14)<(y%3+2) && y%2===0) return "currentColor";
+    return (3*x+y)%9<2?"#696eae":"#414b89";
+  }
+  if(y>=11-Math.max(0,6-Math.abs(x-4),4-Math.abs(x-21))) return "#403361";
+  if(sun) return "currentColor";
+  if(y<5 && (x*7+y*13)%31===0) return "#ffe7b5";
+  return ["#282241","#373161","#494078","#69528d","#915b96","#bc6992","#dc778e","#ef8c81"][Math.min(y,7)];
+}));
+---
+<screen-pixel>
+  <Figure title="01 / Un atardecer en tres canales" caption="Cambia el color del sol y de su reflejo. A la derecha ves una ampliación idealizada de un píxel del sol con tres subpíxeles en franjas.">
+    <svg viewBox="0 0 480 202" role="img" aria-label="Paisaje pixelado y detalle de los emisores rojo, verde y azul">
+      <g shape-rendering="crispEdges" color="#ffa342" data-sun>
+        {rows.map((row,y)=>row.map((fill,x)=><rect x={x*10} y={y*10+11} width="10" height="10" fill={fill}/>))}
+      </g>
+      <path d="M150 91L310 22M150 101L310 180" stroke="var(--text)" stroke-dasharray="4 4" fill="none"/>
+      <rect x="140" y="91" width="10" height="10" stroke="white" stroke-width="2" fill="none"/>
+      <rect x="308" y="20" width="160" height="162" rx="6" fill="#100f18"/>
+      {rgb.map((v,i)=><rect data-channel x={318+i*48} y="30" width="44" height="142" rx="3" fill={["red","lime","blue"][i]} opacity={v/255}/>)}
+    </svg>
+    <div slot="controls" class="controls">
+      {rgb.map((value,i)=><Slider label={["Rojo","Verde","Azul"][i]} name={"rgb"[i]} max={255} {value} color={colors[i]}/>)}
+      <div class="choices">
+        <button data-rgb="255,163,66">Ámbar</button>
+        <button data-rgb="0,255,255">Cian</button>
+        <button data-rgb="255,255,255">Blanco</button>
+        <button data-rgb="0,0,0">Negro</button>
+        <output class="reading">#FFA342</output>
+      </div>
+    </div>
+  </Figure>
+</screen-pixel>
+<style>
+  screen-pixel {display:block}
+  output {align-self:center; margin-left:auto}
+</style>
+<script>
+  for(const pixel of document.querySelectorAll('screen-pixel')){
+    const controls=[...pixel.querySelectorAll('input')];
+    const bars=pixel.querySelectorAll('rect[data-channel]');
+    const paint=()=>{
+      const values=controls.map(el=>el.valueAsNumber);
+      const hex='#'+values.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
+      pixel.querySelector('[data-sun]')!.setAttribute('color',hex);
+      pixel.querySelector('output')!.value=hex;
+      values.forEach((v,i)=>bars[i].setAttribute('opacity',String(v/255)));
+    };
+    pixel.addEventListener('input',paint);
+    pixel.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.onclick=()=>{
+      button.dataset.rgb!.split(',').forEach((value,i)=>{
+        controls[i].value=value;
+        controls[i].dispatchEvent(new Event('input',{bubbles:true}));
+      });
+    });
+  }
+</script>

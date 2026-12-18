@@ -1,0 +1,176 @@
+---
+title: ¿Cómo funciona una pantalla?
+description: Del color de un píxel a la imagen en movimiento. Sigue un fotograma desde la memoria de la GPU hasta la luz que llega a tus ojos.
+date: 2026-12-18
+subject: Hardware
+kind: apuntes
+tags: [pantallas, gráficos, color, electrónica]
+draft: true
+---
+
+import Graph from "../../../components/lab/Graph.astro";
+import Pixel from "../../../components/screens/Pixel.astro";
+import Zones from "../../../components/screens/Zones.astro";
+import Scan from "../../../components/screens/Scan.astro";
+import Flow from "../../../components/lab/Flow.astro";
+import Plot from "../../../components/lab/Plot.astro";
+
+Mira el sol del dibujo. Es naranja. Si acercaras una lupa a una pantalla RGB convencional, encontrarías franjas rojas, verdes y azules. **¿De dónde sale el naranja?**
+
+<Pixel />
+
+## Tres luces, un color
+
+Pon el azul a cero, deja el rojo al máximo y sube el verde poco a poco. El sol pasa del rojo al amarillo a través de varios naranjas. En el dibujo ampliado las franjas siguen separadas.
+
+A distancia normal, el ojo apenas distingue esas franjas. La luz de las tres estimula en distinta proporción los tres tipos de conos de la retina. Dos distribuciones de luz físicamente distintas pueden producir la misma sensación de color. Por eso podemos representar el naranja de una puesta de sol sin reproducir su espectro completo.
+
+En el ejemplo inicial guardamos tres números de 8 bits por píxel. El rojo vale 255, el verde 163 y el azul 66. En hexadecimal son `FF`, `A3` y `42`. De ahí sale **`#FFA342`**. Hay $256^3 = 16\,777\,216$ combinaciones de códigos RGB.
+
+Un código indica cómo interpretar un color en un espacio determinado. En sRGB, 128 está cerca de la mitad de la escala numérica, pero corresponde aproximadamente al 22 % de la intensidad lineal del canal. La ampliación muestra los códigos de forma esquemática. La geometría real también varía entre paneles.
+
+## Del programa al panel
+
+Imagina que arrastras la ventana del dibujo. La aplicación puede conservar el mismo sol mientras el escritorio cambia su posición. En un ordenador con un compositor de ventanas, el recorrido simplificado es el siguiente.
+
+<Flow title="02 / El viaje de un fotograma" caption="Selecciona una etapa o reproduce el recorrido. Varias etapas pueden trabajar a la vez en fotogramas distintos." steps={[
+  {label:"Aplicación", detail:"La aplicación indica qué dibujar. El sistema recibe la nueva posición de la ventana y puede reutilizar su contenido."},
+  {label:"GPU", detail:"La GPU ejecuta operaciones de dibujo y escribe colores en una superficie de memoria. El compositor combina ventanas, sombras y cursor."},
+  {label:"Búfer", detail:"Una imagen lista para presentar queda disponible en memoria. Con varios búferes se puede preparar la siguiente mientras se lee la anterior."},
+  {label:"Señal", detail:"El controlador de pantalla lee la imagen con una temporización concreta. HDMI, DisplayPort o un enlace interno llevan los datos al panel."},
+  {label:"Panel", detail:"El controlador del panel coordina filas y columnas. En una matriz activa, transistores diminutos permiten programar la tensión o corriente de cada subpíxel."}
+]} />
+
+Una imagen de 1920 × 1080 contiene **2 073 600 píxeles**. Con cuatro bytes por píxel en memoria (por ejemplo, rojo, verde, azul y alfa) ocupa 8 294 400 bytes, unos 7,91 MiB. El canal alfa sirve para componer transparencias. La pantalla recibe el color resultante.
+
+A 60 fotogramas completos por segundo y 24 bits de color por píxel, la imagen activa representa unos **2,99 Gbit/s**. Para calcular la velocidad real del enlace también intervienen los intervalos de temporización, la codificación, el formato de color y la posible compresión.
+
+## ¿De dónde sale la luz?
+
+Una forma útil de clasificar las pantallas es seguir la luz hacia atrás. ¿Sale de un emisor en cada punto, de una lámpara compartida, del entorno o de un proyector?
+
+<Graph title="03 / Sigue la luz" caption="Pulsa una tecnología para ver cómo se conecta con las demás. El esquema agrupa ejemplos por su funcionamiento habitual." nodes={[
+  {label:"Luz",x:50,y:9,detail:"Sigue las ramas para distinguir los paneles que generan luz, los que la modulan y los que reflejan la luz del entorno."},
+  {label:"Emisión",x:16,y:37,detail:"Cada punto genera luz. Un fondo negro puede mantener apagados sus emisores."},
+  {label:"Modulación",x:50,y:37,detail:"Una fuente ilumina el sistema y otro elemento decide qué parte de la luz llega a tus ojos."},
+  {label:"Reflexión",x:84,y:37,detail:"La luz del entorno incide sobre la superficie. La imagen depende de cuánta luz devuelve cada punto."},
+  {label:"OLED",x:16,y:64,detail:"La corriente produce luz en capas orgánicas. Cada subpíxel se controla individualmente."},
+  {label:"LCD",x:50,y:64,detail:"Un LCD transmisivo regula la luz del fondo mediante cristales líquidos y polarizadores."},
+  {label:"E Ink",x:84,y:64,detail:"Las partículas claras y oscuras determinan qué parte de la luz ambiente se refleja."},
+  {label:"QD-OLED",x:16,y:91,detail:"Parte de la luz azul de los OLED se convierte en rojo y verde mediante puntos cuánticos."},
+  {label:"QLED",x:50,y:91,detail:"En un televisor QLED típico, los puntos cuánticos mejoran los primarios de la retroiluminación de un LCD."},
+  {label:"LCD refl.",x:84,y:91,detail:"Un reflector devuelve la luz ambiente a través de la celda LCD. Esta variante combina reflexión y modulación."}
+]} edges={[[0,1],[0,2],[0,3],[1,4],[2,5],[3,6],[4,7],[5,8],[5,9]]} />
+
+### LCD y sus variantes
+
+En un LCD transmisivo, una fuente trasera ilumina el panel. Un difusor reparte la luz y un primer polarizador deja pasar una orientación de su campo eléctrico. Al cambiar la tensión de una celda, sus cristales líquidos modifican la polarización de la luz que la atraviesa. El segundo polarizador convierte ese cambio en una variación de intensidad. Los filtros de color separan los canales.
+
+Para dibujar el sol sobre negro, las celdas del fondo tienen que bloquear casi toda la luz. Siempre se escapa algo. Podemos atenuar la iluminación por zonas, pero ¿qué pasa si una estrella comparte zona con el cielo negro?
+
+<Zones />
+
+Las franjas claras del ejemplo aparecen porque la estrella obliga a encender una zona entera. A través de los píxeles vecinos se filtra parte de esa luz. Es el **blooming** que se aprecia a veces alrededor de subtítulos blancos. El simulador decide qué zonas encender mediante una aproximación geométrica. Un televisor real también ajusta la intensidad y tiene en cuenta cómo se dispersa la luz.
+
+Hay varias decisiones independientes detrás de las etiquetas de un monitor.
+
+- **TN, IPS y VA** describen cómo se orientan y conmutan los cristales. TN suele ofrecer transiciones rápidas, IPS conserva bien el color al mirar de lado y VA suele bloquear mejor la luz de frente. Hay diferencias importantes entre modelos.
+- **LED y Mini LED** indican, en televisores LCD, el tipo de retroiluminación. Puede estar en los bordes o detrás de toda la superficie. Los LED más pequeños permiten repartirla en muchas zonas. Una zona suele abarcar numerosos píxeles.
+- **QLED** suele identificar un LCD que usa puntos cuánticos. Estas partículas convierten parte de la luz azul en bandas estrechas de rojo y verde. Así se pueden obtener primarios más saturados.
+- **TFT** describe la matriz de transistores de película fina que controla las celdas. También se usa en pantallas OLED. Los LCD antiguos de matriz pasiva direccionaban las celdas sin un transistor dedicado en cada una.
+
+Un mismo monitor puede ser IPS, Mini LED y QLED a la vez.
+
+### OLED, MicroLED y LED directo
+
+En una pantalla **OLED**, la corriente atraviesa capas de materiales orgánicos. Al recombinarse electrones y huecos se emite luz. Se puede apagar un píxel negro aunque su vecino muestre el sol. El envejecimiento desigual de los emisores puede dejar marcas persistentes si ciertas zonas muestran elementos fijos durante mucho tiempo.
+
+En **RGB OLED** hay emisores para los distintos primarios. **WOLED** parte de luz blanca y emplea filtros, a menudo con un subpíxel blanco adicional. **QD-OLED** utiliza emisores azules y puntos cuánticos para obtener rojo y verde. **AMOLED** indica que el control se realiza mediante una matriz activa. En **PMOLED** se seleccionan filas y columnas de forma pasiva.
+
+En los paneles de **LED directo**, como los de un estadio, los propios diodos inorgánicos forman la imagen. **MicroLED** reduce los emisores a tamaños microscópicos. La diferencia clave con Mini LED es dónde se decide el brillo. En MicroLED se controla en los propios subpíxeles. En Mini LED se ilumina una zona detrás del LCD.
+
+### Tinta electrónica y pantallas reflectantes
+
+En una pantalla de tinta electrónica electroforética en blanco y negro, un campo eléctrico mueve partículas claras y oscuras de cargas opuestas. Las que quedan cerca de la superficie determinan qué luz se refleja. En un panel biestable las partículas mantienen su posición al retirar el campo.
+
+Esto explica dos rasgos de un lector electrónico. La página puede permanecer visible sin alimentar continuamente el panel y, a oscuras, hace falta una lámpara o luz frontal. Al pasar de página, el controlador puede aplicar varios pulsos para reducir los restos de la imagen anterior. El movimiento de partículas limita la rapidez de la transición.
+
+También existen **LCD reflectantes**, que aprovechan la luz ambiente mediante un reflector, y **transflectivos**, capaces de combinarla con iluminación trasera.
+
+### Tubo de rayos catódicos y plasma
+
+En un **CRT** un haz de electrones barre una capa de fósforo. Cada impacto produce un destello que se desvanece. En los tubos de color, una máscara o rejilla dirige los haces hacia los fósforos adecuados. Una frecuencia baja puede hacer visible el parpadeo.
+
+En un panel de **plasma**, diminutas celdas de gas producen radiación ultravioleta al recibir una descarga. Esa radiación excita fósforos rojos, verdes y azules. El brillo se regula mediante secuencias de pulsos durante el fotograma.
+
+### Proyección y microdisplays
+
+Un proyector **DLP** inclina microespejos que desvían la luz hacia el objetivo o fuera de él. El tiempo que cada espejo pasa en la posición útil regula la intensidad. En algunos modelos de un solo chip, los colores se proyectan sucesivamente.
+
+En **3LCD**, tres paneles modulan los primarios antes de recombinarlos. **LCoS** utiliza cristal líquido sobre una superficie reflectante de silicio. Una lámpara, un LED o un láser pueden proporcionar la luz. En visores también se emplean micropantallas como **micro-OLED**, con emisores orgánicos sobre un circuito de silicio y lentes que amplían la imagen.
+
+## Cómo aparece el movimiento
+
+En muchos paneles las filas se actualizan de forma sucesiva. La barra del ejemplo se desplaza hacia la derecha. Detén el barrido a mitad de camino. La parte de arriba ya contiene la posición nueva y la parte de abajo conserva la anterior.
+
+<Scan />
+
+Esa mezcla transitoria puede ocurrir durante una actualización normal. La diferencia se aprecia **al terminar**. Si la fuente se mantiene estable durante el barrido, toda la barra acaba alineada. Si el controlador cambia de búfer mientras lee, puede completar la pantalla con partes de dos fotogramas. Ese corte se llama *tearing*.
+
+**VSync** coordina la presentación con los intervalos de refresco. Con **VRR**, dentro del rango compatible, el monitor puede ajustar el inicio del siguiente refresco al momento en que la GPU termina el fotograma.
+
+### Hercios, FPS y respuesta
+
+Los **Hz** cuentan los refrescos por segundo. Los **FPS** cuentan los fotogramas que produce o entrega una fuente por segundo. Un vídeo de 24 FPS en una pantalla fija de 120 Hz puede mostrar cada fotograma durante cinco refrescos. En 60 Hz hacen falta, por ejemplo, repeticiones alternas de dos y tres refrescos. Esa irregularidad puede notarse en los movimientos de cámara.
+
+<Plot title="06 / El tiempo entre refrescos" caption="Prueba 60, 120 y 240 Hz. Duplicar la frecuencia siempre reduce el intervalo a la mitad. El ahorro en milisegundos es cada vez menor." xLabel="Hz" yLabel="Intervalo (ms)" min={24} max={240} value={60} fn={hz => 1000 / hz} />
+
+La curva sigue $T = 1000/f$ para obtener milisegundos a partir de hercios. A 60 Hz hay 16,67 ms entre refrescos. A 120 Hz quedan 8,33 ms y a 240 Hz, 4,17 ms.
+
+El **tiempo de respuesta** mide cuánto tarda un píxel en cambiar de estado. Si una transición tarda más que el intervalo disponible, puede quedar una estela. Incluso con una transición casi instantánea, una imagen fija durante todo el refresco puede verse borrosa cuando los ojos siguen un objeto en movimiento. La **latencia** desde que pulsas una tecla hasta que ves el resultado incluye también la entrada, el procesamiento, las colas y el barrido.
+
+## Resolución, brillo y detalle
+
+Dos pantallas de 1920 × 1080 tienen el mismo número de píxeles. Si una mide 24 pulgadas de diagonal y la otra 6, la segunda concentra cuatro veces más píxeles por pulgada. Se calcula dividiendo la diagonal en píxeles entre la diagonal en pulgadas.
+
+$$
+\mathrm{PPI}=\frac{\sqrt{\rule{0pt}{1.1em}1920^2+1080^2}}{24}\approx 91{,}8
+$$
+
+La distancia de observación también importa. Al alejarte, cada píxel ocupa un ángulo menor y se hace más difícil distinguir sus componentes. Es la misma razón por la que antes veías un sol naranja.
+
+El **brillo** de una superficie se suele expresar mediante su luminancia en nits (cd/m²). El **contraste** compara la luminancia del blanco y del negro bajo condiciones específicas. Los reflejos de una habitación iluminada pueden elevar el negro que percibes incluso en un OLED apagado.
+
+**HDR** permite representar una gama más amplia de luminancias. Para conservar detalle en una nube luminosa y en su sombra importan tanto la señal como la capacidad del panel y la adaptación de tonos. Pasar de 8 a 10 bits por canal aumenta los niveles de 256 a 1024 y ayuda a suavizar degradados. Por sí solo, ese cambio no aumenta la luminancia máxima.
+
+## Comprueba lo aprendido
+
+<details>
+<summary>¿Por qué puede verse un halo si el fondo tiene código RGB (0, 0, 0)?</summary>
+
+En el LCD del ejemplo, una zona comparte luz con la estrella. Aunque las celdas del fondo estén en su estado más oscuro, parte de esa luz atraviesa el panel.
+
+</details>
+
+<details>
+<summary>¿Cuántos refrescos ocupa un fotograma de 30 FPS a 120 Hz?</summary>
+
+Cuatro, si ambas frecuencias son estables. El fotograma dura 33,33 ms y cada refresco ocupa 8,33 ms.
+
+</details>
+
+<details>
+<summary>¿Qué cambia al pasar de 1080p a 4K UHD con la misma diagonal?</summary>
+
+De 1920 × 1080 a 3840 × 2160 se duplica cada dimensión. Hay cuatro veces más píxeles y el doble de densidad lineal. A igualdad de formato y frecuencia también se cuadruplican los datos de imagen activa.
+
+</details>
+
+## Para profundizar
+
+- [Microsoft Learn · Presentación de búferes en DXGI](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/dxgi-flip-model)
+- [Departamento de Energía de EE. UU. · Fundamentos del OLED](https://www.energy.gov/cmei/ssl/oled-basics)
+- [RTINGS · Mini LED y OLED en imágenes de prueba](https://www.rtings.com/tv/learn/mini-led-vs-oled)
+- [E Ink · Movimiento de las partículas de tinta](https://www.eink.com/tech/detail/How_it_works)
+- [Texas Instruments · Tecnología de proyección DLP](https://www.ti.com/lit/an/dlpa059h/dlpa059h.pdf)
+- [RTINGS · Frecuencia de refresco y movimiento](https://www.rtings.com/monitor/learn/monitor-refresh-rate-does-it-matter)

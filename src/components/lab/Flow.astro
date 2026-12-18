@@ -1,0 +1,70 @@
+---
+import Figure from "./Figure.astro";
+interface Props {
+  title: string; caption: string;
+  steps: { label:string; detail:string }[];
+  play?: string; pause?: string;
+}
+const {title, caption, steps, play="Reproducir", pause="Pausar"} = Astro.props;
+---
+<lab-flow>
+  <Figure {title} {caption}>
+    <div class="path">
+      {steps.map(({label},i) => <button type="button" aria-pressed={i===0}><small>{String(i+1).padStart(2,"0")}</small>{label}</button>)}
+    </div>
+    <div slot="controls" class="controls">
+      <div aria-live="polite">{steps.map(({detail},i) => <div data-step hidden={i!==0}>{detail}</div>)}</div>
+      <div><button type="button" data-play={play} data-pause={pause}>▶ {play}</button></div>
+    </div>
+  </Figure>
+</lab-flow>
+<style>
+  lab-flow {display:block}
+  .path {display:flex; gap:1.4rem; justify-content:center}
+  .path button {flex:1; position:relative; min-width:0; font-weight:600; padding:.65rem .15rem}
+  small {display:block; font: .78rem var(--font-mono); margin-bottom:.3rem}
+  .path button + button::before {content:"→";position:absolute;left:-1.45rem;width:1.4rem;top:calc(50% - .8em);color:var(--muted)}
+  [aria-pressed=true]::before {animation: pulse .7s ease-out}
+  @keyframes pulse {from {transform:translateX(-.4rem);opacity:0}}
+  @media(max-width:600px) {
+    .path {flex-direction:column; gap:1.2rem}
+    .path button {padding:.4rem}
+    small {display:inline;margin-right:.65rem}
+    .path button + button::before {content:"↓";left:calc(50% - .7rem);top:-1.45rem}
+  }
+</style>
+<script>
+  class Flow extends HTMLElement {
+    timer?: number;
+    disconnectedCallback() { clearInterval(this.timer) }
+    connectedCallback() {
+      const nodes = [...this.querySelectorAll<HTMLButtonElement>('.path button')];
+      const details = this.querySelectorAll<HTMLElement>('[data-step]');
+      const play = this.querySelector<HTMLButtonElement>('[data-play]')!;
+      let current = 0;
+      const stop = () => {
+        clearInterval(this.timer);
+        this.timer = undefined;
+        play.textContent = '▶ ' + play.dataset.play;
+      };
+      const show = (index:number) => {
+        current = index;
+        nodes.forEach((node,i) => {
+          node.setAttribute('aria-pressed',String(i===index));
+          details[i].hidden = i!==index;
+        });
+      };
+      nodes.forEach((node,i) => node.onclick = () => { stop(); show(i) });
+      play.onclick = () => {
+        if (this.timer !== undefined) return stop();
+        if (current === nodes.length-1) show(0);
+        play.textContent = 'Ⅱ ' + play.dataset.pause;
+        this.timer = window.setInterval(() => {
+          show(current+1);
+          if (current === nodes.length-1) stop();
+        }, 4500);
+      };
+    }
+  }
+  customElements.define('lab-flow',Flow);
+</script>

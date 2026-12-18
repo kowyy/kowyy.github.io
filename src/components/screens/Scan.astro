@@ -1,0 +1,53 @@
+---
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+---
+<screen-scan>
+  <Figure title="05 / Anatomía de un barrido" caption="Cada franja representa una fila de la pantalla. La línea naranja indica la siguiente fila que se va a escribir. Prueba a cambiar de búfer en mitad del barrido.">
+    <svg viewBox="0 0 480 224" role="img" aria-label="Una barra vertical se desplaza entre tres posiciones durante el refresco">
+      <rect width="480" height="224" fill="#19182b"/>
+      {Array.from({length:16},(_,i)=><g transform={`translate(0 ${14*i})`}>
+        <path d="M0 13.5h480" stroke="#34324d"/>
+        <rect x={i<8?208:64} width="64" height="13" fill="#73d0bf"/>
+      </g>)}
+      <path data-cursor d="M0 112h480" stroke="#ffac59" stroke-width="3"/>
+    </svg>
+    <div class="controls" slot="controls">
+      <Slider name="rows" label="Filas" value={8} max={16}/>
+      <div class="choices">
+        <button data-run>▶ Barrer</button>
+        <button data-tear aria-pressed="false">Cambiar de búfer a mitad</button>
+      </div>
+      <output class="reading"></output>
+    </div>
+  </Figure>
+</screen-scan>
+<style>screen-scan {display:block}</style>
+<script>
+  for(const scan of document.querySelectorAll('screen-scan')){
+    const input=scan.querySelector('input')!;
+    const play=scan.querySelector<HTMLButtonElement>('[data-run]')!;
+    const tear=scan.querySelector<HTMLButtonElement>('[data-tear]')!;
+    let timer:number|undefined;
+    const paint=()=>{
+      const rows=input.valueAsNumber, swap=tear.getAttribute('aria-pressed')==='true';
+      scan.querySelectorAll('g rect').forEach((bar,i)=>bar.setAttribute('x',String(i>=rows?64:swap && i>=8?352:208)));
+      scan.querySelector('[data-cursor]')!.setAttribute('d',`M0 ${rows*14}h480`);
+      scan.querySelector('output')!.value=rows===16?(swap?'Dos fotogramas en un barrido · tearing':'Fotograma completo'):`${rows} de 16 filas actualizadas`;
+    };
+    const stop=()=>{clearInterval(timer);timer=undefined;play.textContent='▶ Barrer'};
+    const set=(n:number)=>{input.value=String(n);input.dispatchEvent(new Event('input'))};
+    input.addEventListener('input',e=>{if(e.isTrusted) stop();paint()});
+    tear.onclick=()=>{tear.setAttribute('aria-pressed',String(tear.getAttribute('aria-pressed')!=='true'));paint()};
+    play.onclick=()=>{
+      if(timer!==undefined) return stop();
+      if(input.valueAsNumber===16) set(0);
+      play.textContent='Ⅱ Pausar';
+      timer=window.setInterval(()=>{
+        set(input.valueAsNumber+1);
+        if(input.valueAsNumber===16) stop();
+      },180);
+    };
+    paint();
+  }
+</script>

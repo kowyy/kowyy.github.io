@@ -1,0 +1,19 @@
+---
+interface Props { name: string; label: string; min?: number; max: number; step?: number; value: number; unit?: string; color?: string }
+const { name, label, min=0, max, step=1, value, unit="", color="var(--accent-2)" } = Astro.props;
+---
+<label style={{"--tint":color}}>
+  <span>{label}</span>
+  <input type="range" {name} {min} {max} {step} {value} />
+  <span aria-hidden="true"><b>{value}</b>{unit}</span>
+</label>
+<style>
+  label { display:grid; grid-template-columns: minmax(3rem,auto) 1fr minmax(4ch,auto); align-items:center; gap:.7rem; font-size:.9rem }
+  input { width:100%; min-width:0; accent-color:var(--tint); cursor:pointer; height:2rem; margin:0 }
+  span:last-child { font: .85rem var(--font-mono); text-align:right }
+</style>
+<script>
+  document.querySelectorAll<HTMLInputElement>('.lab input[type=range]').forEach(input => {
+    input.addEventListener('input', () => input.closest('label')!.querySelector('b')!.textContent = input.value);
+  });
+</script>

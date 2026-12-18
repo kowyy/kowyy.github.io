@@ -1,0 +1,57 @@
+---
+import Figure from "./Figure.astro";
+interface Props {
+  title: string;
+  caption: string;
+  nodes: { label:string; x:number; y:number; detail:string }[];
+  edges: [number, number][];
+}
+const {title,caption,nodes,edges}=Astro.props;
+---
+<lab-graph>
+  <Figure {title} {caption}>
+    <div class="graph">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {edges.map(([a,b])=>{
+          const from=nodes[a], to=nodes[b];
+          return <line data-a={a} data-b={b} x1={from.x} y1={from.y} x2={to.x} y2={to.y} pathLength="1" vector-effect="non-scaling-stroke" />;
+        })}
+      </svg>
+      {nodes.map(({label,x,y},i)=><button type="button" style={{left:x+"%",top:y+"%"}} aria-pressed={i===0}>{label}</button>)}
+    </div>
+    <div class="controls" slot="controls" aria-live="polite">
+      {nodes.map(({detail},i)=><div hidden={i!==0} data-description>{detail}</div>)}
+    </div>
+  </Figure>
+</lab-graph>
+<style>
+  lab-graph {display:block}
+  .graph {position:relative;height:clamp(15rem,34vw,21rem)}
+  .graph svg {position:absolute;inset:0;height:100%}
+  .graph button {position:absolute;transform:translate(-50%,-50%);width:29%;font-size:clamp(.75rem,2vw,.95rem);padding:.5rem .1rem}
+  line {stroke:var(--muted);stroke-width:1.5}
+  line.selected {stroke:var(--accent);stroke-width:2.5;stroke-dasharray:1;animation:draw .55s ease-out}
+  @keyframes draw {from{stroke-dashoffset:1}}
+</style>
+<script>
+  for(const graph of document.querySelectorAll('lab-graph')){
+    const nodes=graph.querySelectorAll('button');
+    const descriptions=graph.querySelectorAll<HTMLElement>('[data-description]');
+    function select(i:number){
+      nodes.forEach((node,j)=>{
+        node.setAttribute('aria-pressed',String(i===j));
+        descriptions[j].hidden=i!==j;
+      });
+      graph.querySelectorAll('line').forEach(edge=>{
+        edge.classList.toggle('selected',[edge.dataset.a,edge.dataset.b].includes(String(i)));
+      });
+    }
+    nodes.forEach((node,i)=>node.onclick=()=>select(i));
+    const observer=new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting) return;
+      select([...nodes].findIndex(node=>node.getAttribute('aria-pressed')==='true'));
+      observer.disconnect();
+    });
+    observer.observe(graph);
+  }
+</script>

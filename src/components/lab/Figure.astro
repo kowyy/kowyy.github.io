@@ -1,0 +1,41 @@
+---
+interface Props { title: string; caption: string }
+const { title, caption } = Astro.props;
+---
+<figure class="lab" aria-label={title}>
+  <header>{title}</header>
+  <div class="drawing"><slot /></div>
+  <slot name="controls" />
+  <figcaption>{caption}</figcaption>
+</figure>
+<style>
+  .lab {
+    margin: 2rem 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 3px 3px var(--line);
+    overflow-wrap: anywhere;
+    --pad: clamp(.85rem, 3vw, 1.5rem);
+  }
+  header, figcaption { padding: .8rem var(--pad) }
+  header { font: 500 1.15rem var(--font-pixel); color: var(--text) }
+  figcaption { font-size: .92rem; color: var(--muted); line-height: 1.5; border-top: 1px solid var(--line) }
+  .drawing {
+    padding: var(--pad);
+    background: radial-gradient(var(--line) .7px, transparent .9px) center / 12px 12px var(--bg);
+    border-block: 1px solid var(--line);
+  }
+  .lab :global(svg) { display: block; width: 100%; height: auto }
+  .lab :global(.controls) { padding: .85rem var(--pad); display: grid; gap: .6rem }
+  .lab :global(button) {
+    font: inherit; font-size: .92rem; color: var(--text); background: var(--surface);
+    border: 1px solid var(--line); padding: .45rem .7rem; cursor: pointer;
+  }
+  .lab :global(button:hover) { border-color: var(--accent) }
+  .lab :global(button[aria-pressed=true]) { color: var(--bg); background: var(--accent); border-color: var(--accent) }
+  .lab :global(.choices) { display:flex; flex-wrap:wrap; gap:.4rem }
+  .lab :global(.reading) { font: .9rem/1.5 var(--font-mono); color: var(--text) }
+  @media (prefers-reduced-motion: reduce) {
+    .lab :global(*) { animation: none !important; transition: none !important }
+  }
+</style>
