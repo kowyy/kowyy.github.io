@@ -6,7 +6,7 @@ import { W, H, hotspots, cats, type Hotspot } from "./scene";
 
 export const P = {
   ink: "#1a1626", ink2: "#262036",
-  wall: "#a9cbe6", wallDark: "#8fb5d6", wallLight: "#b9d6ee", trim: "#c7a46a",
+  wall: "#91cace", wallDark: "#74afb6", wallLight: "#a5d7d9", trim: "#c7a46a",
   floor: "#d8b87e", floorDark: "#c2a067", floorLight: "#e6c994",
   wood: "#d9b67a", woodDark: "#b8935a", woodLight: "#ecd29e",
   cream: "#efe3c8", paper: "#f6efdc", lamp: "#ffb35c", lampLight: "#ffd99a",
@@ -404,12 +404,21 @@ function board(s: State, hover: boolean) {
   r(x0, y0, w, h, P.wood);
   r(x0 + 2, y0 + 2, w - 4, h - 4, P.paper);
   r(x0 + 2, y0 + h - 4, w - 4, 2, "#e4dac2");
-  // título garabateado
-  r(x0 + 6, y0 + 6, 18, 2, P.blueDark);
-  r(x0 + 6, y0 + 10, 26, 1, P.greyDark);
-  r(x0 + 6, y0 + 14, 22, 1, P.greyDark);
-  r(x0 + 6, y0 + 18, 24, 1, P.greyDark);
-  r(x0 + 6, y0 + 22, 14, 1, P.greyDark);
+  // Avatar de la cabecera (Avatar.astro) junto al título del CV.
+  const x = x0 + 6, y = y0 + 6;
+  r(x + 1, y, 6, 1, P.hair);
+  r(x, y + 1, 8, 2, P.hair);
+  r(x + 2, y, 2, 1, P.hairLight);
+  r(x, y + 3, 8, 3, P.hairDark);
+  r(x + 1, y + 3, 6, 3, P.skin);
+  px(x + 2, y + 4, P.eye);
+  px(x + 5, y + 4, P.eye);
+  r(x, y + 6, 8, 2, P.sweater);
+  r(x0 + 17, y0 + 7, 18, 2, P.blueDark);
+  r(x0 + 17, y0 + 12, 14, 1, P.greyDark);
+  r(x0 + 6, y0 + 18, 26, 1, P.greyDark);
+  r(x0 + 6, y0 + 23, 28, 1, P.greyDark);
+  r(x0 + 6, y0 + 28, 21, 1, P.greyDark);
   // mini grafo
   const nodes = [
     [46, 9], [60, 14], [50, 24], [66, 28], [40, 28],
@@ -799,7 +808,7 @@ function rug() {
   }
 }
 
-// Gatos al estilo de la referencia: contorno oscuro, cabeza grande de frente,
+// Gatos al estilo de la referencia: contorno en el tono de sombra del pelaje, cabeza grande de frente,
 // orejas con rosa, ojos grandes y rayas de atigrado.
 type Fur = { o: string; b: string; d: string; l: string; s: string; w: string; e: string };
 const ORANGE: Fur = { o: "#4a2618", b: "#d98a42", d: "#b86e30", l: "#eeb578", s: "#9c5524", w: "#f6d2a2", e: "#9bd15a" };
@@ -914,7 +923,7 @@ let flipW = 0; // ancho del dibujo cuando el gato mira al otro lado (0 = sin gir
 let flipX = 0;
 function pixmap(x: number, y: number, map: string[], f: Fur) {
   const col: Record<string, string> = {
-    o: f.o, b: f.b, d: f.d, l: f.l, s: f.s, w: f.w, p: P.pink, n: P.pink, e: f.e, i: P.ink, k: f.o,
+    o: f.d, b: f.b, d: f.d, l: f.l, s: f.s, w: f.w, p: P.pink, n: P.pink, e: f.e, i: P.ink, k: f.o,
   };
   map.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
