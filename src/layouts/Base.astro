@@ -44,6 +44,13 @@ const alt = { [lang]: canonical.href, [other]: new URL(translatePath(path, other
       document.documentElement.classList.add("js");
       const t = localStorage.getItem("theme");
       if (t) document.documentElement.dataset.theme = t;
+      // Preferencias de lectura (ver src/layouts/Article.astro y src/lib/sfx.ts)
+      try {
+        if (localStorage.getItem("reading") === "1") document.documentElement.classList.add("reading");
+        const fs = localStorage.getItem("fs");
+        if (fs) document.documentElement.dataset.fs = fs;
+        if (localStorage.getItem("sfx") === "off") document.documentElement.setAttribute("data-muted", "");
+      } catch {}
       // Si venimos de la transición pixelada, empezamos cubiertos (ver src/lib/pixel-wipe.ts)
       try {
         if (sessionStorage.getItem("pixel-wipe")) {
@@ -102,6 +109,9 @@ const alt = { [lang]: canonical.href, [other]: new URL(translatePath(path, other
     </footer>
     <script>
       import { wipeIn, wipeOut, markWipe, clearWipe } from "../lib/pixel-wipe";
+      import { installSfx } from "../lib/sfx";
+
+      installSfx();
 
       wipeIn();
       addEventListener("pageshow", (e) => e.persisted && clearWipe());
@@ -135,12 +145,12 @@ const alt = { [lang]: canonical.href, [other]: new URL(translatePath(path, other
       };
 
       // Círculo "pixelado": polígono en escalera, con la rejilla centrada en el botón.
+      // Siempre con `rows` filas (las vacías se colapsan en el centro) para que todos
+      // los fotogramas tengan los mismos vértices y el navegador interpole entre ellos.
       const CELL = 18;
-      function stairCircle(cx: number, cy: number, R: number) {
-        const n = Math.ceil(R / CELL);
-        if (n === 0) return `polygon(${cx}px ${cy}px, ${cx}px ${cy}px, ${cx}px ${cy}px)`;
+      function stairCircle(cx: number, cy: number, R: number, rows: number) {
         const right: string[] = [], left: string[] = [];
-        for (let j = -n; j < n; j++) {
+        for (let j = -rows; j < rows; j++) {
           const mid = (j + 0.5) * CELL;
           const hw = Math.round(Math.sqrt(Math.max(0, R * R - mid * mid)) / CELL) * CELL;
           const y0 = cy + j * CELL, y1 = y0 + CELL;
@@ -162,14 +172,16 @@ const alt = { [lang]: canonical.href, [other]: new URL(translatePath(path, other
         root.classList.add("theme-vt");
         const vt = document.startViewTransition(apply);
         vt.ready.then(() => {
-          // un fotograma por escalón: cada radio es un polígono distinto
-          const steps = 22;
+          // un fotograma cada ~16 ms; arranca rápido y frena al final (ease-out)
+          const duration = 700;
+          const steps = Math.round(duration / 16);
+          const rows = Math.ceil(R / CELL);
           const frames = Array.from({ length: steps + 1 }, (_, i) => {
             const k = i / steps;
-            return { clipPath: stairCircle(cx, cy, R * k * k * (3 - 2 * k)) };
+            return { clipPath: stairCircle(cx, cy, R * (1 - (1 - k) ** 3), rows) };
           });
           root.animate(frames, {
-            duration: 640,
+            duration,
             easing: "linear",
             pseudoElement: "::view-transition-new(root)",
           });

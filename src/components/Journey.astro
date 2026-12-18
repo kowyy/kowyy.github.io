@@ -27,39 +27,32 @@ const previous = es ? "Sección anterior" : "Previous section";
 const next = es ? "Sección siguiente" : "Next section";
 const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
 ---
-<section data-journey aria-label={es ? "Explorar Journey" : "Explore Journey"}>
-  <div class="sections">
+<section data-journey data-no-zoom aria-label={es ? "Explorar Journey" : "Explore Journey"}>
+  <nav class="sections" aria-label={es ? "Secciones de Journey" : "Journey sections"}>
     {screens.map(([id,name,caption],i) =>
       <button data-node={id} data-caption={caption} data-desktop={shot("escritorio", id)}
         data-mobile={shot("movil", id)} data-dark={shot("escritorio-oscuro", id)}
         aria-pressed={i===0 ? "true" : "false"}>{name}</button>)}
+  </nav>
+  <div class="tools">
+    <div class="modes">{modes.map(([id,name],i) => <button data-mode={id} aria-pressed={i===0 ? "true" : "false"}>{name}</button>)}</div>
+    <button data-play data-start={es ? "Recorrido" : "Tour"} data-stop={es ? "Pausar" : "Pause"}>▷ {es ? "Recorrido" : "Tour"}</button>
   </div>
-  <div class="gallery">
-    <div class="tools">
-      <div class="modes">{modes.map(([id,name],i) => <button data-mode={id} aria-pressed={i===0 ? "true" : "false"}>{name}</button>)}</div>
-      <button data-play data-start={es ? "Recorrido" : "Tour"} data-stop={es ? "Pausar" : "Pause"}>▷ {es ? "Recorrido" : "Tour"}</button>
-    </div>
-    <a class="preview" href={initial} aria-label={zoom}>
+  <figure>
+    <a class="preview" href={initial} aria-label={zoom} data-sfx="bloop">
       <img src={initial} alt={screens[0][1]} width="1920" height="1080" />
-      <span aria-hidden="true">⤢</span>
     </a>
-    <div class="controls">
-      <strong class="pixel" aria-live="polite">{screens[0][1]}</strong>
-      <small data-count>01 / 11</small>
-      <button data-step="-1" aria-label={previous}>←</button>
-      <button data-step="1" aria-label={next}>→</button>
-    </div>
-    <p>{screens[0][2]}</p>
-  </div>
-  <dialog aria-label={zoom}>
-    <div class="controls">
-      <strong aria-live="polite"></strong>
-      <button data-step="-1" aria-label={previous}>←</button>
-      <button data-step="1" aria-label={next}>→</button>
-      <button data-close aria-label={es ? "Cerrar" : "Close"}>×</button>
-    </div>
-    <div class="full"><button aria-label={zoom}><img alt="" /></button></div>
-  </dialog>
+    <figcaption>
+      <p aria-live="polite">
+        <i class="fig-num" data-fig-slot></i> - <strong data-name>{screens[0][1]}</strong>: <span data-cap>{screens[0][2]}</span>
+      </p>
+      <div class="steps">
+        <small data-count>01 / 11</small>
+        <button data-step="-1" aria-label={previous}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+        <button data-step="1" aria-label={next}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+      </div>
+    </figcaption>
+  </figure>
 </section>
 
 <script>
@@ -68,9 +61,8 @@ const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
     const buttons = (selector: string) => [...root.querySelectorAll<HTMLButtonElement>(selector)];
     const nodes = buttons("[data-node]");
     const modes = buttons("[data-mode]");
-    const dialog = root.querySelector("dialog")!;
     const link = root.querySelector<HTMLAnchorElement>(".preview")!;
-    const full = dialog.querySelector(".full")!;
+    const preview = link.querySelector("img")!;
     const play = buttons("[data-play]")[0];
     const params = new URLSearchParams(location.search);
     let current = Math.max(0, nodes.findIndex(n => n.dataset.node === params.get("view")));
@@ -82,20 +74,19 @@ const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
       const node = nodes[current];
       const name = node.textContent!;
       nodes.forEach(n => n.setAttribute("aria-pressed", String(n === node)));
+      // en pantallas estrechas la fila de pestañas se desliza para que se vea la activa
+      const bar = node.parentElement!;
+      bar.scrollTo({ left: node.offsetLeft - bar.clientWidth / 2 + node.offsetWidth / 2, behavior: "smooth" });
       modes[1].hidden = !node.dataset.mobile;
       modes[2].hidden = !node.dataset.dark;
       const mode = preferred.hidden ? modes[0] : preferred;
       modes.forEach(m => m.setAttribute("aria-pressed", String(m === mode)));
       const src = (mode === modes[1] ? node.dataset.mobile : mode === modes[2] ? node.dataset.dark : node.dataset.desktop)!;
       link.href = src;
-      for (const img of root!.querySelectorAll("img")) {
-        img.src = src;
-        img.alt = `Journey · ${name} · ${mode.textContent}`;
-      }
-      full.classList.remove("zoomed");
-      root!.querySelector(".gallery strong")!.textContent = name;
-      dialog.querySelector("strong")!.textContent = name + " · " + mode.textContent;
-      root!.querySelector("p")!.textContent = node.dataset.caption!;
+      preview.src = src;
+      preview.alt = `Journey · ${name} · ${mode.textContent}`;
+      root!.querySelector("[data-name]")!.textContent = name;
+      root!.querySelector("[data-cap]")!.textContent = node.dataset.caption!;
       root!.querySelector("[data-count]")!.textContent = String(current + 1).padStart(2,"0") + " / " + nodes.length;
       const url = new URL(location.href);
       url.searchParams.set("view", node.dataset.node!);
@@ -111,6 +102,7 @@ const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
       window.clearInterval(timer);
       timer = undefined;
       play.textContent = "▷ " + play.dataset.start;
+      root!.classList.remove("playing");
     }
     function select(index: number) {
       stop();
@@ -119,24 +111,30 @@ const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
     play.onclick = () => {
       if (timer !== undefined) return stop();
       play.textContent = "Ⅱ " + play.dataset.stop;
+      root!.classList.add("playing");
       timer = window.setInterval(() => show(current + 1), 5000);
     };
     document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
     nodes.forEach((node,i) => node.onclick = () => select(i));
     modes.forEach(mode => mode.onclick = () => { preferred = mode; select(current); });
     buttons("[data-step]").forEach(b => b.onclick = () => select(current + Number(b.dataset.step)));
+    // La captura ampliada se abre en el visor común (Lightbox.astro), con flechas para recorrer las secciones
+    const shot = () => ({
+      src: preview.src,
+      alt: preview.alt,
+      label: `${preview.closest("figure")!.dataset.figNum ?? ""} · ${root!.querySelector("[data-count]")!.textContent}`,
+      caption: `${nodes[current].textContent}: ${nodes[current].dataset.caption}`,
+    });
     link.onclick = e => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       stop();
-      dialog.showModal();
+      document.dispatchEvent(new CustomEvent("lightbox", {
+        detail: { from: preview, ...shot(), step: (d: number) => (select(current + d), shot()) },
+      }));
     };
-    buttons("[data-close]")[0].onclick = () => dialog.close();
-    dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
-    dialog.onclose = () => full.classList.remove("zoomed");
-    full.querySelector("button")!.onclick = () => full.classList.toggle("zoomed");
     root.onkeydown = e => {
-      if (e.altKey || e.ctrlKey || e.metaKey || full.classList.contains("zoomed")) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
       select(current + (e.key === "ArrowRight" ? 1 : -1));
@@ -147,66 +145,182 @@ const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
 </script>
 
 <style>
+  /* Editorial: sin caja; pestañas de texto subrayadas, captura con sombra y pie como en el visor */
   section {
-    display:grid;
-    grid-template-columns: minmax(0,1fr);
-    margin-top:1.6rem;
-    background:var(--surface);
-    border:1px solid var(--line);
-    border-radius:16px;
-    overflow:hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 1.6rem;
   }
   button {
-    background:none;
-    color:var(--muted);
-    font:inherit;
-    cursor:pointer;
-    padding:0;
-    border:0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    padding: 0;
+    border: 0;
   }
-  button:hover { color:var(--text) }
-  .sections { display:flex; flex-wrap:wrap; gap:.3rem; padding:.85rem; border-bottom:1px solid var(--line) }
-  [data-node] { font-size:.86rem; padding:.3rem .6rem; border-radius:6px }
-  [data-node]:hover { background:var(--surface-2) }
-  [data-node][aria-pressed=true] { color:var(--bg); background:var(--accent); font-weight:600 }
-  .pixel { font-size:1.3rem }
-  .preview img[src*="movil-"] { height:min(64vh, 550px) }
-  small { font-size:.8rem; color:var(--muted) }
-  .gallery { padding:1.1rem; min-width:0 }
-  .tools,.modes,.controls { display:flex; align-items:center; gap:.4rem }
-  .tools { justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap }
-  .tools button { padding:.35rem .65rem; font-size:.86rem; border-radius:6px }
-  .modes { background:var(--bg); padding:3px; border-radius:9px; gap:0 }
-  .modes [aria-pressed=true] { background:var(--surface-2); color:var(--text) }
-  [data-play] { color:var(--accent-2) }
-  .preview { position:relative; display:block; cursor:zoom-in; border-radius:9px; background:var(--bg) }
-  .preview img { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; border-radius:inherit }
-  .preview span { position:absolute; right:10px; bottom:10px; background:var(--ink); color:white; width:34px; text-align:center; border-radius:7px; font-size:1.3rem }
-  .controls { margin-top:1rem }
-  .controls strong { margin-right:auto }
-  .controls small { font-family:var(--font-mono); margin-right:.5rem }
-  .controls button { border:1px solid var(--line); border-radius:8px; width:38px; height:38px; font-size:1.25rem; color:var(--text) }
-  .controls button:hover { border-color:var(--accent); color:var(--accent) }
-  p { color:var(--muted); margin:.4rem 0 0; font-size:.98rem; line-height:1.45; min-height:2.9em }
-  dialog { width:96vw; max-width:96vw; max-height:96dvh; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--text) }
-  dialog::backdrop { background:#080615e8 }
-  dialog .controls { margin:.6rem; font-size:.9rem }
-  .full { overflow:auto; max-height:calc(96dvh - 5rem) }
-  .full button { display:block; width:100%; cursor:zoom-in }
-  .full img { display:block; margin:auto; max-height:calc(96dvh - 5rem); object-fit:contain }
-  .zoomed button { width:max-content; min-width:100%; cursor:zoom-out }
-  .zoomed img { max-height:none; max-width:none; min-width:100% }
-  @media(max-width:960px) {
-    .sections { padding:.5rem; gap:.15rem }
-    [data-node] { padding:.25rem .4rem; font-size:.8rem }
-    .gallery { padding:.75rem }
-    .tools button { padding:.35rem .42rem; font-size:.8rem }
-    .tools { margin-bottom:.65rem }
-    .preview:has(img[src*="movil-"]) img { height:380px }
+  button:hover {
+    color: var(--text);
   }
-  @media(max-width:380px) {
-    .gallery { padding:.5rem }
-    .tools button { padding:.35rem .24rem; font-size:.75rem }
-    [data-node] { font-size:.72rem }
+  .sections {
+    display: flex;
+    gap: 1.3rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    position: relative;
+    border-bottom: 1px solid var(--line);
+  }
+  [data-node] {
+    position: relative;
+    flex: none;
+    padding: 0.2rem 0 0.55rem;
+    font-size: 0.95rem;
+  }
+  [data-node]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.2s;
+  }
+  [data-node][aria-pressed="true"] {
+    color: var(--text);
+  }
+  [data-node][aria-pressed="true"]::after {
+    transform: none;
+  }
+  /* durante el recorrido, la raya se va llenando hasta la siguiente sección */
+  .playing [data-node][aria-pressed="true"]::after {
+    transition: none;
+    animation: fill 5s linear;
+  }
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  .tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin: 0.9rem 0 1rem;
+    font-size: 0.88rem;
+  }
+  .modes {
+    display: flex;
+    gap: 1rem;
+  }
+  .modes [aria-pressed="true"] {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 0.35em;
+    text-decoration-thickness: 2px;
+  }
+  [data-play] {
+    color: var(--accent-2);
+  }
+  figure {
+    margin: 0;
+  }
+  .preview {
+    display: block;
+    cursor: zoom-in;
+    border-radius: 6px;
+    box-shadow: 0 14px 40px -22px color-mix(in srgb, black 55%, transparent), 0 0 0 1px var(--line);
+    transition: translate 0.18s, box-shadow 0.18s;
+  }
+  .preview:hover {
+    translate: 0 -3px;
+    box-shadow: 0 22px 48px -22px color-mix(in srgb, black 60%, transparent), 0 0 0 1px var(--line);
+  }
+  .preview img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    border: 0;
+    border-radius: inherit;
+    background: var(--surface);
+  }
+  .preview:has(img[src*="movil-"]) {
+    box-shadow: none;
+    translate: none;
+  }
+  /* el móvil, solo el teléfono: sin bandas ni marco */
+  .preview img[src*="movil-"] {
+    width: auto;
+    max-width: 100%;
+    height: min(64vh, 550px);
+    margin-inline: auto;
+    aspect-ratio: auto;
+    background: none;
+    border-radius: 14px;
+    box-shadow: 0 14px 40px -22px color-mix(in srgb, black 55%, transparent), 0 0 0 1px var(--line);
+  }
+  figcaption {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  figcaption p {
+    margin: 0;
+    min-height: 3em;
+    font-size: 1.02rem;
+    line-height: 1.5;
+  }
+  [data-count] {
+    margin-right: 0.4rem;
+    color: var(--muted);
+    font: 0.85rem var(--font-mono);
+  }
+  figcaption strong {
+    font-weight: 600;
+  }
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex: none;
+  }
+  .steps button {
+    display: grid;
+    place-items: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 50%;
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+  .steps button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  @media (max-width: 960px) {
+    .sections {
+      gap: 1rem;
+    }
+    [data-node] {
+      font-size: 0.88rem;
+    }
+    .preview:has(img[src*="movil-"]) img {
+      height: 380px;
+    }
+  }
+  @media (max-width: 420px) {
+    .modes {
+      gap: 0.7rem;
+    }
+    figcaption p {
+      font-size: 0.95rem;
+    }
   }
 </style>

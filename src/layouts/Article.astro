@@ -2,7 +2,10 @@
 // Plantilla de lectura para proyectos y apuntes: cabecera, índice lateral fijo
 // (resalta la sección que estás leyendo) y barra de progreso.
 import Base from "./Base.astro";
-import { t, type Lang } from "../i18n";
+import Lightbox from "../components/Lightbox.astro";
+import { t, fill, type Lang } from "../i18n";
+
+type Neighbour = { href: string; title: string } | undefined;
 
 interface Props {
   title: string;
@@ -13,8 +16,13 @@ interface Props {
   lang: Lang;
   /** idioma del texto, si es otro (una entrada sin traducir) */
   contentLang?: Lang;
+  /** entradas vecinas de la misma lista, para las flechas ‹ › */
+  prev?: Neighbour;
+  next?: Neighbour;
+  /** apuntes: índice a la izquierda y el texto sobre una hoja, como un documento */
+  paper?: boolean;
 }
-const { title, description, kicker, kickerHref, headings, lang, contentLang = lang } = Astro.props;
+const { title, description, kicker, kickerHref, headings, lang, contentLang = lang, prev, next, paper = false } = Astro.props;
 const tr = t(lang);
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 ---
@@ -22,13 +30,51 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 <Base title={title} description={description}>
   <div class="progress" data-progress aria-hidden="true"></div>
   <article class="wrap article">
-    <header class="article-head">
-      <a class="kicker pixel" href={kickerHref}>← {kicker}</a>
-      <h1>{title}</h1>
-      {description && <p class="desc">{description}</p>}
-      <slot name="meta" />
-    </header>
-    <div class="layout" class:list={{ "no-toc": toc.length < 3 }}>
+    <div class="crumbs">
+      <nav class="trail" aria-label={kicker}>
+        {[["prev", prev, "M6 1h2v1H6zM5 2h2v1H5zM4 3h2v1H4zM3 4h2v1H3zM2 5h2v2H2zM3 7h2v1H3zM4 8h2v1H4zM5 9h2v1H5zM6 10h2v1H6z"] as const,
+          ["next", next, "M4 1h2v1H4zM5 2h2v1H5zM6 3h2v1H6zM7 4h2v1H7zM8 5h2v2H8zM7 7h2v1H7zM6 8h2v1H6zM5 9h2v1H5zM4 10h2v1H4z"] as const].map(([k, n, d]) => {
+          const icon = <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" shape-rendering="crispEdges"><path d={d} fill="currentColor" /></svg>;
+          return n
+            ? <a class="tool step" href={n.href} rel={k} aria-label={fill(k === "prev" ? tr.prevEntry : tr.nextEntry, { t: n.title })} title={n.title}>{icon}</a>
+            : <span class="tool step off" aria-hidden="true">{icon}</span>;
+        })}
+        <a class="section" href={kickerHref}>{kicker}</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <span class="here" aria-current="page">{title}</span>
+      </nav>
+      <div class="tools" role="group" aria-label={tr.articleTools}>
+        <button class="tool" type="button" data-reading aria-pressed="false" aria-label={tr.readingMode} title={tr.readingMode}>
+          <svg viewBox="0 2 22 8" width="22" height="8" aria-hidden="true" shape-rendering="crispEdges">
+            <path fill="currentColor" d="M0 2h22v2H0zM2 4h2v4H2zM8 4h2v4H8zM12 4h2v4H12zM18 4h2v4H18zM2 8h8v2H2zM12 8h8v2H12z" />
+            <path class="lens" fill="currentColor" d="M4 4h4v4H4zM14 4h4v4H14z" />
+          </svg>
+        </button>
+        <button class="tool" type="button" data-sound aria-pressed="true" aria-label={tr.sound} title={tr.sound}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" shape-rendering="crispEdges">
+            <path fill="currentColor" d="M1 6h3v4H1zM4 5h1v6H4zM5 4h1v8H5zM6 3h1v10H6z" />
+            <path class="waves" fill="currentColor" d="M9 6h1v4H9zM11 4h1v1h-1zM12 5h1v6h-1zM11 11h1v1h-1z" />
+            <path class="x" fill="currentColor" d="M9 5h2v1H9zM10 6h2v1h-2zM11 7h2v2h-2zM10 9h2v1h-2zM9 10h2v1H9zM13 5h2v1h-2zM12 6h2v1h-2zM12 9h2v1h-2zM13 10h2v1h-2z" />
+          </svg>
+        </button>
+        <button class="tool ab" type="button" data-fs-btn aria-label={tr.textSize} title={tr.textSize}>
+          A<span>b</span>
+        </button>
+        <a class="tool close" href={kickerHref} aria-label={fill(tr.close, { s: kicker })} title={fill(tr.close, { s: kicker })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" shape-rendering="crispEdges">
+            <path fill="currentColor" d="M1 1h2v1H1zM9 1h2v1H9zM1 2h3v1H1zM8 2h3v1H8zM2 3h3v1H2zM7 3h3v1H7zM3 4h6v1H3zM4 5h4v2H4zM3 7h6v1H3zM2 8h3v1H2zM7 8h3v1H7zM1 9h3v1H1zM8 9h3v1H8zM1 10h2v1H1zM9 10h2v1H9z" />
+          </svg>
+        </a>
+      </div>
+    </div>
+    {!paper && (
+      <header class="article-head">
+        <h1>{title}</h1>
+        {description && <p class="desc">{description}</p>}
+        <div class="meta-slot"><slot name="meta" /></div>
+      </header>
+    )}
+    <div class="layout" class:list={{ "no-toc": toc.length < 3, paper }}>
       {
         toc.length >= 3 && (
           <aside class="toc" aria-label={tr.onThisPage}>
@@ -47,14 +93,75 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
           </aside>
         )
       }
-      <div class="prose" data-prose lang={contentLang !== lang ? contentLang : undefined}>
-        <slot />
-      </div>
+      {paper ? (
+        <div class="sheet">
+          <header class="article-head">
+            <h1>{title}</h1>
+            {description && <p class="desc">{description}</p>}
+            <div class="meta-slot"><slot name="meta" /></div>
+          </header>
+          <div class="prose" data-prose lang={contentLang !== lang ? contentLang : undefined}>
+            <slot />
+          </div>
+        </div>
+      ) : (
+        <div class="prose" data-prose lang={contentLang !== lang ? contentLang : undefined}>
+          <slot />
+        </div>
+      )}
     </div>
   </article>
+  <Lightbox lang={lang} />
 </Base>
 
 <script>
+  import { isMuted, setMuted, pop } from "../lib/sfx";
+
+  // Botones de lectura: modo lectura, sonido y tamaño de letra (se guardan en localStorage
+  // y el script en línea de Base.astro los aplica antes de pintar).
+  const html = document.documentElement;
+  const store = (k: string, v: string | null) => {
+    try {
+      v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+    } catch {}
+  };
+  const readingBtn = document.querySelector<HTMLButtonElement>("[data-reading]")!;
+  const soundBtn = document.querySelector<HTMLButtonElement>("[data-sound]")!;
+  const fsBtn = document.querySelector<HTMLButtonElement>("[data-fs-btn]")!;
+  const SIZES = ["", "1", "2"]; // normal, grande, muy grande
+  const sync = () => {
+    readingBtn.setAttribute("aria-pressed", String(html.classList.contains("reading")));
+    soundBtn.setAttribute("aria-pressed", String(!isMuted()));
+    fsBtn.dataset.level = html.dataset.fs ?? "";
+  };
+  const setReading = (on: boolean) => {
+    // el texto que estás leyendo se queda en su sitio al cambiar el diseño
+    const anchor = [...document.querySelectorAll<HTMLElement>("[data-prose] > *")].find((el) => el.getBoundingClientRect().bottom > 80);
+    const y = anchor?.getBoundingClientRect().top;
+    html.classList.toggle("reading", on);
+    store("reading", on ? "1" : null);
+    if (anchor && y !== undefined) scrollBy(0, anchor.getBoundingClientRect().top - y);
+    sync();
+  };
+  readingBtn.addEventListener("click", () => setReading(!html.classList.contains("reading")));
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && html.classList.contains("reading")) setReading(false);
+  });
+  soundBtn.addEventListener("click", (e) => {
+    setMuted(!isMuted());
+    // con ratón el pop de pointerdown llegó antes de cambiar; con teclado ya lo pone sfx.ts
+    if (e.detail !== 0) pop();
+    sync();
+  });
+  fsBtn.addEventListener("click", () => {
+    const next = SIZES[(SIZES.indexOf(html.dataset.fs ?? "") + 1) % SIZES.length];
+    if (next) html.dataset.fs = next;
+    else delete html.dataset.fs;
+    store("fs", next || null);
+    sync();
+  });
+  sync();
+
   const bar = document.querySelector<HTMLElement>("[data-progress]")!;
   const prose = document.querySelector<HTMLElement>("[data-prose]")!;
   const onScroll = () => {
@@ -134,19 +241,143 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
     max-width: 52rem;
     margin-bottom: var(--intro-gap);
   }
+  /* Migas: ‹ › SECCIÓN / TÍTULO ............ lectura · sonido · Ab · × */
+  .crumbs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .trail {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .trail .step + .section {
+    margin-left: 0.4rem;
+  }
+  .section {
+    flex: none;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .section:hover {
+    color: var(--accent);
+  }
+  .sep {
+    color: var(--line);
+  }
+  .here {
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* medidas en px enteros: los iconos de píxel caen en la rejilla de la pantalla */
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .tool {
+    display: grid;
+    place-items: center;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 4px;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.15s, background-color 0.15s, transform 0.08s;
+  }
+  .tool.step {
+    /* 24px: el icono de 16px queda en píxeles enteros */
+    min-width: 24px;
+    padding: 0;
+  }
+  .tool:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
+  .tool:active {
+    transform: scale(0.9);
+  }
+  .tool.off {
+    opacity: 0.3;
+    cursor: default;
+    pointer-events: none;
+  }
+  .tool.close {
+    margin-left: 14px;
+  }
+  .tool svg {
+    image-rendering: pixelated;
+  }
+  .lens,
+  [data-sound] .x,
+  [data-sound][aria-pressed="false"] .waves {
+    visibility: hidden;
+  }
+  [data-sound][aria-pressed="false"] .x,
+  [data-reading][aria-pressed="true"] .lens {
+    visibility: visible;
+  }
+  [data-reading][aria-pressed="true"] {
+    color: var(--accent);
+  }
+  .ab {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    line-height: 2rem;
+    text-transform: none;
+    font-size: 0.95rem;
+    letter-spacing: 0;
+  }
+  .ab span {
+    font-size: 0.8em;
+    transition: font-size 0.15s;
+  }
+  .ab[data-level="1"] span {
+    font-size: 0.95em;
+  }
+  .ab[data-level="2"] span {
+    font-size: 1.1em;
+  }
+  .ab:is([data-level="1"], [data-level="2"]) {
+    color: var(--accent);
+  }
+  @media (max-width: 560px) {
+    .crumbs {
+      gap: 0.5rem;
+    }
+    .sep,
+    .here {
+      display: none;
+    }
+    .tool.close {
+      margin-left: 0.2rem;
+    }
+  }
   .prose > :global(p + h2:first-of-type) {
     margin-top: var(--intro-gap);
   }
   .article:has([data-journey]) .prose {
     overflow-wrap: anywhere;
   }
-  .kicker {
-    color: var(--accent-2);
-    text-decoration: none;
-  }
   h1 {
     margin: 0.4rem 0 0.6rem;
-    font-size: clamp(2rem, 5vw, 3rem);
   }
   .desc {
     margin: 0;
@@ -201,6 +432,43 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
     color: var(--accent);
     border-left-color: var(--accent);
   }
+  /* Hoja de los apuntes: índice a la izquierda y el texto sobre papel */
+  .layout.paper {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+  .layout.paper.no-toc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .layout.paper .toc {
+    order: 0;
+  }
+  .sheet {
+    /* figuras y widgets de dentro, blancos como la hoja */
+    --bg: var(--paper);
+    --surface: var(--paper);
+    --code-bg: var(--paper);
+    min-width: 0;
+    padding: clamp(1.75rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem) clamp(2.5rem, 6vw, 5rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -16px rgb(0 0 0 / 0.25);
+  }
+  .sheet .article-head,
+  .sheet .prose {
+    margin-inline: auto;
+    max-width: var(--measure);
+  }
+  @media (max-width: 960px) {
+    .layout.paper {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+    .sheet {
+      margin-inline: -0.75rem;
+    }
+  }
   @media (max-width: 960px) {
     .layout {
       grid-template-columns: minmax(0, 1fr);
@@ -232,5 +500,54 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
     .toc details[open] summary {
       margin-bottom: 0.5rem;
     }
+  }
+</style>
+
+<style is:global>
+  /* Tamaño de letra del texto (botón Ab) */
+  html[data-fs="1"] .article .prose {
+    font-size: 1.15em;
+  }
+  html[data-fs="2"] .article .prose {
+    font-size: 1.3em;
+  }
+  html[data-fs] .article .prose h2 {
+    font-size: 1.46em;
+  }
+  html[data-fs] .article .prose h3 {
+    font-size: 1.13em;
+  }
+
+  /* Modo lectura: solo el texto, centrado; fuera cabecera, pie, índice y ficha */
+  html.reading body:has(.article) :is(.site-header, .site-footer) {
+    display: none;
+  }
+  html.reading .article :is(.toc, .meta-slot) {
+    display: none;
+  }
+  html.reading .article .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.reading .article .prose {
+    margin-inline: auto;
+  }
+  html.reading .article .sheet {
+    width: 100%;
+    max-width: calc(var(--measure) + 10rem);
+    margin-inline: auto;
+  }
+  html.reading .article .article-head {
+    margin-inline: auto;
+    max-width: var(--measure);
+    text-align: center;
+  }
+  html.reading .article .crumbs {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin-inline: -1rem;
+    padding: 0.6rem 1rem;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px);
   }
 </style>

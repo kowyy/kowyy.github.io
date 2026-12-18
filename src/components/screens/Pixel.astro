@@ -17,7 +17,7 @@ const rows=Array.from({length:18},(_,y)=>Array.from({length:24},(_,x)=>{
 }));
 ---
 <screen-pixel>
-  <Figure title="01 / Un atardecer en tres canales" caption="Cambia el color del sol y de su reflejo. A la derecha ves una ampliación idealizada de un píxel del sol con tres subpíxeles en franjas.">
+  <Figure title="Un atardecer en tres canales" caption="Cambia el color del sol y de su reflejo. A la derecha ves una ampliación idealizada de un píxel del sol con tres subpíxeles en franjas.">
     <svg viewBox="0 0 480 202" role="img" aria-label="Paisaje pixelado y detalle de los emisores rojo, verde y azul">
       <g shape-rendering="crispEdges" color="#ffa342" data-sun>
         {rows.map((row,y)=>row.map((fill,x)=><rect x={x*10} y={y*10+11} width="10" height="10" fill={fill}/>))}

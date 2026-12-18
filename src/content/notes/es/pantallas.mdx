@@ -33,7 +33,7 @@ Un código indica cómo interpretar un color en un espacio determinado. En sRGB,
 
 Imagina que arrastras la ventana del dibujo. La aplicación puede conservar el mismo sol mientras el escritorio cambia su posición. En un ordenador con un compositor de ventanas, el recorrido simplificado es el siguiente.
 
-<Flow title="02 / El viaje de un fotograma" caption="Selecciona una etapa o reproduce el recorrido. Varias etapas pueden trabajar a la vez en fotogramas distintos." steps={[
+<Flow title="El viaje de un fotograma" caption="Selecciona una etapa o reproduce el recorrido. Varias etapas pueden trabajar a la vez en fotogramas distintos." steps={[
   {label:"Aplicación", detail:"La aplicación indica qué dibujar. El sistema recibe la nueva posición de la ventana y puede reutilizar su contenido."},
   {label:"GPU", detail:"La GPU ejecuta operaciones de dibujo y escribe colores en una superficie de memoria. El compositor combina ventanas, sombras y cursor."},
   {label:"Búfer", detail:"Una imagen lista para presentar queda disponible en memoria. Con varios búferes se puede preparar la siguiente mientras se lee la anterior."},
@@ -49,7 +49,7 @@ A 60 fotogramas completos por segundo y 24 bits de color por píxel, la imagen a
 
 Una forma útil de clasificar las pantallas es seguir la luz hacia atrás. ¿Sale de un emisor en cada punto, de una lámpara compartida, del entorno o de un proyector?
 
-<Graph title="03 / Sigue la luz" caption="Pulsa una tecnología para ver cómo se conecta con las demás. El esquema agrupa ejemplos por su funcionamiento habitual." nodes={[
+<Graph title="Sigue la luz" caption="Pulsa una tecnología para ver cómo se conecta con las demás. El esquema agrupa ejemplos por su funcionamiento habitual." nodes={[
   {label:"Luz",x:50,y:9,detail:"Sigue las ramas para distinguir los paneles que generan luz, los que la modulan y los que reflejan la luz del entorno."},
   {label:"Emisión",x:16,y:37,detail:"Cada punto genera luz. Un fondo negro puede mantener apagados sus emisores."},
   {label:"Modulación",x:50,y:37,detail:"Una fuente ilumina el sistema y otro elemento decide qué parte de la luz llega a tus ojos."},
@@ -123,7 +123,7 @@ Esa mezcla transitoria puede ocurrir durante una actualización normal. La difer
 
 Los **Hz** cuentan los refrescos por segundo. Los **FPS** cuentan los fotogramas que produce o entrega una fuente por segundo. Un vídeo de 24 FPS en una pantalla fija de 120 Hz puede mostrar cada fotograma durante cinco refrescos. En 60 Hz hacen falta, por ejemplo, repeticiones alternas de dos y tres refrescos. Esa irregularidad puede notarse en los movimientos de cámara.
 
-<Plot title="06 / El tiempo entre refrescos" caption="Prueba 60, 120 y 240 Hz. Duplicar la frecuencia siempre reduce el intervalo a la mitad. El ahorro en milisegundos es cada vez menor." xLabel="Hz" yLabel="Intervalo (ms)" min={24} max={240} value={60} fn={hz => 1000 / hz} />
+<Plot title="El tiempo entre refrescos" caption="Prueba 60, 120 y 240 Hz. Duplicar la frecuencia siempre reduce el intervalo a la mitad. El ahorro en milisegundos es cada vez menor." xLabel="Hz" yLabel="Intervalo (ms)" min={24} max={240} value={60} fn={hz => 1000 / hz} />
 
 La curva sigue $T = 1000/f$ para obtener milisegundos a partir de hercios. A 60 Hz hay 16,67 ms entre refrescos. A 120 Hz quedan 8,33 ms y a 240 Hz, 4,17 ms.
 

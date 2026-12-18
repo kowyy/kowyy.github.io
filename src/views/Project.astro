@@ -1,7 +1,7 @@
 ---
 import { render } from "astro:content";
 import Article from "../layouts/Article.astro";
-import { readingTime, type Localized } from "../lib/content";
+import { projects, readingTime, type Localized } from "../lib/content";
 import { t, fill, fmtDate, routes, type Lang } from "../i18n";
 
 interface Props {
@@ -12,10 +12,15 @@ const { entry, lang } = Astro.props;
 const tr = t(lang);
 const { Content, headings } = await render(entry);
 const d = entry.data;
+// Vecinos en el mismo orden que la lista
+const list = await projects(lang);
+const i = list.findIndex((e) => e.slug === entry.slug);
+const link = (e?: (typeof list)[number]) => e && { href: `${routes.projects[lang]}/${e.slug}`, title: e.data.title };
+const prev = link(list[i - 1]), next = link(list[i + 1]);
 const base = routes.projects[lang];
 ---
 
-<Article title={d.title} description={d.description} kicker={tr.nav.projects} kickerHref={base} headings={headings} lang={lang} contentLang={entry.lang}>
+<Article title={d.title} description={d.description} kicker={tr.nav.projects} kickerHref={base} headings={headings} prev={prev} next={next} lang={lang} contentLang={entry.lang} paper>
   <dl class="meta" slot="meta">
     <div><dt>{tr.area}</dt><dd><a href={`${base}?area=${encodeURIComponent(d.area)}`}>{d.area}</a></dd></div>
     <div><dt>{tr.statusLabel}</dt><dd>{tr.status[d.status]}</dd></div>

@@ -11,7 +11,7 @@ const metrics = [
 ] as const;
 ---
 <figure>
-  <figcaption>Android · ARM64 · 60 Hz</figcaption>
+  <strong class="device">Android · ARM64 · 60 Hz</strong>
   {metrics.map(([label,before,after]) =>
     <div class="metric">
       <div class="label">{label}<strong>−{Math.round(100*(1-after/before))}%</strong></div>
@@ -22,11 +22,11 @@ const metrics = [
           <span>{value} ms</span>
         </div>)}
     </div>)}
-  <small>{es ? "Medianas. Cada par de barras toma como referencia su propio tiempo en 0.34.1." : "Medians. Each pair of bars uses its own 0.34.1 time as the baseline."}</small>
+  <figcaption>{es ? "Medianas. Cada par de barras toma como referencia su propio tiempo en 0.34.1." : "Medians. Each pair of bars uses its own 0.34.1 time as the baseline."}</figcaption>
 </figure>
 <style>
   figure { margin-inline:0; padding:1.2rem; background:var(--surface); border:1px solid var(--line); border-radius:12px }
-  figcaption { font:1.25rem var(--font-pixel); color:var(--accent) }
+  .device { display:block; font:1.25rem var(--font-pixel); color:var(--accent) }
   .metric { margin:1.1rem 0 }
   .label { display:flex; justify-content:space-between; gap:.75rem; line-height:1.35; margin-bottom:.45rem; font-size:.96rem }
   strong { color:var(--accent-2) }
@@ -35,5 +35,5 @@ const metrics = [
   .track { background:var(--surface-2); border-radius:4px; overflow:hidden }
   .track div { background:var(--muted); height:7px }
   .row:last-child .track div { background:var(--accent-2) }
-  small { display:block; color:var(--muted); line-height:1.4 }
+  figcaption { display:block; color:var(--muted); line-height:1.4 }
 </style>

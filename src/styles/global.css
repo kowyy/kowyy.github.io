@@ -1,15 +1,17 @@
 @import "@fontsource/pixelify-sans/400.css";
 @import "@fontsource/pixelify-sans/500.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/400-italic.css";
-@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/literata/400.css";
+@import "@fontsource/literata/400-italic.css";
+@import "@fontsource/literata/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "katex/dist/katex.min.css";
 
 :root {
   --font-pixel: "Pixelify Sans", ui-monospace, monospace;
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "Literata", Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* títulos (página y tarjetas) */
+  --font-display: var(--font-text);
 
   /* colores fijos de la habitación */
   --ink: #1a1626;
@@ -28,6 +30,8 @@
   --accent-2: #6fc2b6;
   --accent-3: #e08aa8;
   --code-bg: #1b1727;
+  /* hoja de los apuntes */
+  --paper: #1f1a2c;
 
   --measure: 70ch;
   color-scheme: dark;
@@ -45,6 +49,7 @@
     --accent-2: #2d8277;
     --accent-3: #b0456c;
     --code-bg: #fbf5ea;
+    --paper: #fffdf8;
     color-scheme: light;
   }
 }
@@ -59,6 +64,7 @@
   --accent-2: #2d8277;
   --accent-3: #b0456c;
   --code-bg: #fbf5ea;
+  --paper: #fffdf8;
   color-scheme: light;
 }
 
@@ -78,7 +84,7 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans);
+  font-family: var(--font-text);
   font-size: 1.0625rem;
   line-height: 1.65;
 }
@@ -106,6 +112,11 @@ h2,
 h3 {
   line-height: 1.2;
   text-wrap: balance;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2rem, 5vw, 2.8rem);
 }
 .pixel {
   font-family: var(--font-pixel);
@@ -243,6 +254,33 @@ button.chip[aria-pressed="true"] {
 .prose img {
   border-radius: 8px;
   border: 1px solid var(--line);
+}
+/* pies de figura numerados (src/lib/figures.ts): "fig. N - texto" */
+.fig-num {
+  font-style: italic;
+  color: var(--muted);
+}
+.prose .fig-img {
+  margin: 1.8rem 0;
+}
+.prose .fig-img img {
+  display: block;
+  margin-inline: auto;
+}
+.prose .fig-img figcaption,
+.prose .fig-cap {
+  margin: 0.7rem auto 0;
+  max-width: 60ch;
+  text-align: center;
+  font-size: 0.95rem;
+}
+.prose .fig-cap {
+  margin-bottom: 2rem;
+  color: var(--text);
+}
+/* la caja de encima se pega a su pie (más específico que los estilos de cada componente) */
+.prose[data-prose] :has(+ .fig-cap) {
+  margin-bottom: 0;
 }
 .prose .katex-display {
   overflow-x: auto;

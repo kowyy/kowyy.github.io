@@ -3,7 +3,7 @@ import Figure from "../lab/Figure.astro";
 import Slider from "../lab/Slider.astro";
 ---
 <screen-scan>
-  <Figure title="05 / Anatomía de un barrido" caption="Cada franja representa una fila de la pantalla. La línea naranja indica la siguiente fila que se va a escribir. Prueba a cambiar de búfer en mitad del barrido.">
+  <Figure title="Anatomía de un barrido" caption="Cada franja representa una fila de la pantalla. La línea naranja indica la siguiente fila que se va a escribir. Prueba a cambiar de búfer en mitad del barrido.">
     <svg viewBox="0 0 480 224" role="img" aria-label="Una barra vertical se desplaza entre tres posiciones durante el refresco">
       <rect width="480" height="224" fill="#19182b"/>
       {Array.from({length:16},(_,i)=><g transform={`translate(0 ${14*i})`}>

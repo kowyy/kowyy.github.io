@@ -1,7 +1,7 @@
 ---
 import { render } from "astro:content";
 import Article from "../layouts/Article.astro";
-import { readingTime, type Localized } from "../lib/content";
+import { notes, readingTime, type Localized } from "../lib/content";
 import { t, fill, fmtDate, routes, type Lang } from "../i18n";
 
 interface Props {
@@ -12,10 +12,15 @@ const { entry, lang } = Astro.props;
 const tr = t(lang);
 const { Content, headings } = await render(entry);
 const d = entry.data;
+// Vecinos en el mismo orden que la lista
+const list = await notes(lang);
+const i = list.findIndex((e) => e.slug === entry.slug);
+const link = (e?: (typeof list)[number]) => e && { href: `${routes.notes[lang]}/${e.slug}`, title: e.data.title };
+const prev = link(list[i - 1]), next = link(list[i + 1]);
 const kinds = tr.kind1;
 ---
 
-<Article title={d.title} description={d.description} kicker={tr.nav.notes} kickerHref={routes.notes[lang]} headings={headings} lang={lang} contentLang={entry.lang}>
+<Article title={d.title} description={d.description} kicker={tr.nav.notes} kickerHref={routes.notes[lang]} headings={headings} prev={prev} next={next} lang={lang} contentLang={entry.lang} paper>
   <p class="meta" slot="meta">
     <span class="kind">{kinds[d.kind]}</span>
     {d.subject && <span>{d.subject}</span>}

@@ -11,7 +11,8 @@ const { title, caption } = Astro.props;
 <style>
   .lab {
     margin: 2rem 0;
-    background: var(--surface);
+    /* blanca como la hoja, con puntos de cuaderno en el dibujo */
+    background: var(--paper);
     border: 1px solid var(--line);
     box-shadow: 3px 3px var(--line);
     overflow-wrap: anywhere;
@@ -22,13 +23,15 @@ const { title, caption } = Astro.props;
   figcaption { font-size: .92rem; color: var(--muted); line-height: 1.5; border-top: 1px solid var(--line) }
   .drawing {
     padding: var(--pad);
-    background: radial-gradient(var(--line) .7px, transparent .9px) center / 12px 12px var(--bg);
+    background:
+      radial-gradient(var(--line) 1px, transparent 1.4px) center / 16px 16px,
+      var(--paper);
     border-block: 1px solid var(--line);
   }
   .lab :global(svg) { display: block; width: 100%; height: auto }
   .lab :global(.controls) { padding: .85rem var(--pad); display: grid; gap: .6rem }
   .lab :global(button) {
-    font: inherit; font-size: .92rem; color: var(--text); background: var(--surface);
+    font: inherit; font-size: .92rem; color: var(--text); background: var(--paper);
     border: 1px solid var(--line); padding: .45rem .7rem; cursor: pointer;
   }
   .lab :global(button:hover) { border-color: var(--accent) }

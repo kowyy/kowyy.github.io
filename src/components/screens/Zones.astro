@@ -3,7 +3,7 @@ import Figure from "../lab/Figure.astro";
 import Slider from "../lab/Slider.astro";
 ---
 <screen-zones>
-  <Figure title="04 / Una estrella sobre negro" caption="Desplaza la estrella. Arriba se ven las zonas que reciben energía y abajo, la imagen resultante. El halo está exagerado para que se distinga.">
+  <Figure title="Una estrella sobre negro" caption="Desplaza la estrella. Arriba se ven las zonas que reciben energía y abajo, la imagen resultante. El halo está exagerado para que se distinga.">
     <svg viewBox="0 0 480 240" role="img" aria-label="Comparación entre el mapa de iluminación y el negro alrededor de un punto blanco">
       {[0,126].map((y,i)=><g transform={`translate(0 ${y})`}>
         <rect width="480" height="114" fill="#080810"/>
