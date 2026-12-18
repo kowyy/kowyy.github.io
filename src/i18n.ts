@@ -103,14 +103,12 @@ const es = {
   photoAlt: "Foto de Adam",
   aboutP: [
     "Soy Adam Kowalczyk Holtsova. Estudio el Grado en Ingeniería Informática (bilingüe) en la Universidad Carlos III de Madrid y soy <b>estudiante en prácticas en Repsol</b>.",
-    "Me interesa el <b>aprendizaje automático</b>. Quiero profundizar en la teoría durante la carrera y ponerla a prueba en proyectos reales.",
     "Este portfolio es donde documento mis proyectos para aprender más de ellos: cómo están montados, qué decisiones tomé y qué haría distinto. También guardo aquí mis apuntes.",
   ],
   now: "Ahora mismo",
   nowItems: [
     { k: "Trabajo", v: "Estudiante en prácticas en <b>Repsol</b>" },
     { k: "Estudio", v: "Ingeniería Informática en la <b>UC3M</b>" },
-    { k: "Me interesa", v: "aprendizaje automático" },
     { k: "Vivo en", v: "Madrid" },
   ],
   stackTitle: "Con qué trabajo",
@@ -197,14 +195,12 @@ const en: Dict = {
   photoAlt: "Photo of Adam",
   aboutP: [
     "I'm Adam Kowalczyk Holtsova. I study Computer Engineering (bilingual degree) at Universidad Carlos III de Madrid and I'm currently working as an <b>intern at Repsol</b>.",
-    "I’m particularly interested in <b>machine learning</b>. I want to explore the theory at university and put it to the test in real projects.",
     "This portfolio is where I document my projects to learn more from them: how they're built, which decisions I made and what I'd do differently. I also keep my notes here.",
   ],
   now: "Right now",
   nowItems: [
     { k: "Work", v: "Intern at <b>Repsol</b>" },
     { k: "Study", v: "Computer Engineering at <b>UC3M</b>" },
-    { k: "Into", v: "aprendizaje automático" },
     { k: "Based in", v: "Madrid" },
   ],
   stackTitle: "What I work with",
