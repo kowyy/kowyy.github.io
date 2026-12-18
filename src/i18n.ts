@@ -101,8 +101,9 @@ const es = {
   aboutDesc: "Quién soy, qué estudio y dónde estoy haciendo las prácticas.",
   aboutTitle: "Sobre mí",
   aboutP: [
-    "Soy Adam Kowalczyk Holtsova. Estudio el Grado en Ingeniería Informática (bilingüe) en la Universidad Carlos III de Madrid y soy <b>estudiante en prácticas en Repsol</b>.",
-    "Este portfolio es donde documento mis proyectos para aprender más de ellos: cómo están montados, qué decisiones tomé y qué haría distinto. También guardo aquí mis apuntes.",
+    "Soy Adam Kowalczyk Holtsova, estudiante del Grado en Ingeniería Informática bilingüe en la Universidad Carlos III de Madrid. Actualmente compagino mis estudios con unas <b>prácticas en Repsol</b>.",
+    "Desde pequeño me ha fascinado la tecnología y siempre he sentido curiosidad por entender cómo funcionan las cosas. Todavía estoy explorando en qué área me gustaría especializarme, aunque me interesan especialmente la robótica, la inteligencia artificial y el <em>machine learning</em>, las matemáticas y el desarrollo de software. Disfruto aprendiendo por mi cuenta y llevando mis ideas a la práctica a través de proyectos personales.",
+    "Este portfolio es un espacio donde documento mis proyectos para aprender de ellos. Aquí cuento cómo los he desarrollado, qué decisiones he tomado y qué haría diferente si volviera a empezar. También comparto mis apuntes y parte de lo que voy aprendiendo por el camino.",
   ],
   now: "Ahora mismo",
   nowItems: [
@@ -192,8 +193,9 @@ const en: Dict = {
   aboutDesc: "Who I am, what I study and where I'm interning.",
   aboutTitle: "About me",
   aboutP: [
-    "I'm Adam Kowalczyk Holtsova. I study Computer Engineering (bilingual degree) at Universidad Carlos III de Madrid and I'm currently working as an <b>intern at Repsol</b>.",
-    "This portfolio is where I document my projects to learn more from them: how they're built, which decisions I made and what I'd do differently. I also keep my notes here.",
+    "I'm Adam Kowalczyk Holtsova, a Computer Engineering student on the bilingual programme at Universidad Carlos III de Madrid. I'm currently combining my studies with an <b>internship at Repsol</b>.",
+    "Ever since I was a kid, I've been fascinated by technology and curious about how things work. I'm still figuring out what I'd like to specialise in, but I'm particularly interested in robotics, artificial intelligence and machine learning, mathematics and software development. I enjoy learning on my own and bringing my ideas to life through personal projects.",
+    "I use this portfolio to document my projects and learn from them. I write about how I built them, the decisions I made and what I'd do differently if I started over. I also share my notes and some of what I learn along the way.",
   ],
   now: "Right now",
   nowItems: [

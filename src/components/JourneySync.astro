@@ -1,0 +1,100 @@
+---
+import type { Lang } from "../i18n";
+interface Props { lang: Lang }
+const es = Astro.props.lang === "es";
+const devices = [
+  [es ? "Portátil" : "Laptop", es ? "Escribir nota" : "Write note", es ? "Nota · Ruta del sábado" : "Note · Saturday hike"],
+  [es ? "Móvil" : "Phone", es ? "Anotar gasto" : "Log expense", es ? "Café · −1,80 €" : "Coffee · −€1.80"],
+];
+---
+<journey-sync>
+  <div class="toolbar">
+    <strong class="pixel">{es ? "Simular sincronización" : "Simulate sync"}</strong>
+    <button data-reset>{es ? "Reiniciar" : "Reset"}</button>
+  </div>
+  <div class="network">
+    {devices.map(([name,action],i) =>
+      <div class="device">
+        <strong>{name}</strong>
+        <button data-add>{action} ＋</button>
+        {devices.map(([, ,item],j) => <span class:list={{remote:i!==j}} hidden>{item}</span>)}
+      </div>
+    )}
+    <button class="switch" aria-pressed="false" aria-label={es ? "Conectar dispositivos" : "Connect devices"}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 9a9 9 0 0 1 16-3l2 3m-6 0h6V3M21 15a9 9 0 0 1-16 3l-2-3m6 0H3v6"/>
+      </svg>
+    </button>
+  </div>
+  <output aria-live="polite">
+    <span>{es ? "Sin conexión. Haz cambios y pulsa las flechas para conectar los dispositivos." : "Offline. Make changes and press the arrows to connect the devices."}</span>
+    <span hidden>{es ? "Conectados. Los cambios se reflejan en ambos dispositivos." : "Connected. Changes appear on both devices."}</span>
+  </output>
+</journey-sync>
+
+<script>
+  class JourneySync extends HTMLElement {
+    connectedCallback() {
+      const toggle = this.querySelector<HTMLButtonElement>(".switch")!;
+      const actions = [...this.querySelectorAll<HTMLButtonElement>("[data-add]")];
+      const devices = [...this.querySelectorAll(".device")];
+      let online = false;
+      function update() {
+        toggle.setAttribute("aria-pressed", String(online));
+        devices.forEach((device,i) => {
+          device.querySelectorAll("span").forEach((item,j) => {
+            if (online || i === j) item.hidden = !actions[j].disabled;
+          });
+        });
+      }
+      actions.forEach(action => action.onclick = () => {
+        action.disabled = true;
+        update();
+      });
+      const setOnline = (value: boolean) => {
+        online = value;
+        this.querySelectorAll("output span").forEach((s,i) => s.toggleAttribute("hidden", i !== Number(online)));
+        update();
+      };
+      toggle.onclick = () => setOnline(!online);
+      this.querySelector<HTMLButtonElement>("[data-reset]")!.onclick = () => {
+        actions.forEach(action => action.disabled = false);
+        this.querySelectorAll(".device span").forEach(s => s.setAttribute("hidden",""));
+        setOnline(false);
+      };
+    }
+  }
+  customElements.define("journey-sync", JourneySync);
+</script>
+
+<style>
+  journey-sync { display:block; padding:1rem; border:1px solid var(--line); background:var(--surface); border-radius:12px; font-size:.9rem }
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:.5rem }
+  .pixel { font-size:1.2rem }
+  button { font:inherit; border:0; color:var(--accent); background:none; cursor:pointer; padding:.3rem }
+  button:disabled { opacity:.5; cursor:default }
+  .network { display:grid; grid-template-columns:1fr 18% 1fr; position:relative; margin:1rem 0 }
+  .network::before { content:""; position:absolute; top:50%; left:40%; right:40%; border-top:2px dashed var(--muted) }
+  .network:has([aria-pressed=true])::before { border-color:var(--accent-2); border-style:solid }
+  .device { position:relative; text-align:center; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:.75rem .25rem; min-height:9rem }
+  .device:nth-child(2) { grid-column:3 }
+  .device span,.device button { display:block; margin:.18rem auto; font-size:.84rem }
+  .remote { color:var(--accent-2) }
+  .switch { position:relative; grid-area:1/2; place-self:center; display:grid; place-items:center; background:var(--surface-2); border:1px solid currentColor; border-radius:50%; width:42px; height:42px }
+  .switch svg { width:22px }
+  .switch[aria-pressed=true] { color:var(--accent-2) }
+  @media(prefers-reduced-motion:no-preference) {
+    .switch[aria-pressed=true] svg { animation:spin .6s ease }
+    .remote { animation:appear .5s ease }
+  }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  @keyframes appear { from { opacity:0; transform:translateY(4px) } }
+  output { color:var(--muted); display:block }
+  @media(max-width:500px) {
+    .network { grid-template-columns:1fr; grid-template-rows:auto 56px auto }
+    .network::before { inset:40% auto 40% 50%; border-width:0 0 0 2px; border-left-style:dashed }
+    .device:nth-child(2) { grid-area:3/1 }
+    .switch { grid-area:2/1 }
+    .device { min-height:7rem }
+  }
+</style>

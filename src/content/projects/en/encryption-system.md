@@ -9,8 +9,6 @@ repo: "https://github.com/kowyy/cripto_practica_25_26"
 ---
 
 
-[Repository](https://github.com/kowyy/cripto_practica_25_26)
-
 ## Overview
 
 This project implements a cryptographically secure academic grade management system that demonstrates real-world security principles.

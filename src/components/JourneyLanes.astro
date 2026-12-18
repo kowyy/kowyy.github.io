@@ -1,0 +1,66 @@
+---
+import type { Lang } from "../i18n";
+interface Props { lang: Lang }
+const es = Astro.props.lang === "es";
+const days = es ? ["Lu","Ma","Mi","Ju","Vi","Sá","Do"] : ["Mo","Tu","We","Th","Fr","Sa","Su"];
+---
+<journey-lanes>
+  <strong class="pixel">{es ? "Asignación de carriles" : "Lane allocation"}</strong>
+  <div class="week">
+    {days.map(day => <span>{day}</span>)}
+    {["A","B","C","D"].map(key => <b data-key={key}>{key}</b>)}
+  </div>
+  <label>{es ? "Inicio de D" : "D starts"}<input type="range" min="0" max="5" value="3" /><output>{days[3]}</output></label>
+  <label><input type="checkbox" />{es ? "Dar prioridad a D durante el arrastre" : "Prioritize D while dragging"}</label>
+  <div class="result" aria-live="polite">
+    <span>{es ? "Orden" : "Order"} <output></output></span>
+    <span>{es ? "Carriles" : "Lanes"} <output></output></span>
+    <span>{es ? "Solapamiento máximo" : "Peak overlap"} <output></output></span>
+  </div>
+</journey-lanes>
+<script>
+  for (const lab of document.querySelectorAll("journey-lanes")) {
+    const [start, ghost] = lab.querySelectorAll("input");
+    const [day, order, count, peak] = lab.querySelectorAll("output");
+    const bars = [...lab.querySelectorAll<HTMLElement>("[data-key]")];
+    function layout() {
+      const col = Number(start.value);
+      const intervals = [[0,2],[1,2],[2,5],[col,2]];
+      const runs = bars.map((bar,i) => ({
+        bar, col: intervals[i][0], len: intervals[i][1], ghost: Number(i === 3 && ghost.checked)
+      }));
+      runs.sort((a,b) => b.ghost-a.ghost || a.col-b.col || b.len-a.len);
+      const taken = Array.from({length:7}, () => new Set<number>());
+      for (const run of runs) {
+        const days = taken.slice(run.col, run.col + run.len);
+        let lane = 0;
+        while (days.some(d => d.has(lane))) lane++;
+        days.forEach(d => d.add(lane));
+        run.bar.style.gridColumn = `${run.col+1} / span ${run.len}`;
+        run.bar.style.gridRow = String(lane+2);
+      }
+      day.value = lab.querySelectorAll(".week span")[col].textContent!;
+      start.setAttribute("aria-valuetext", day.value);
+      order.value = runs.map(r => r.bar.dataset.key).join(" → ");
+      count.value = String(1 + Math.max(...taken.flatMap(d => [...d])));
+      peak.value = String(Math.max(...taken.map(d => d.size)));
+    }
+    start.oninput = ghost.onchange = layout;
+    layout();
+  }
+</script>
+<style>
+  journey-lanes { display:grid; gap:.9rem; padding:1rem; border:1px solid var(--line); background:var(--surface); border-radius:12px; font-size:.92rem }
+  .pixel { font-size:1.28rem }
+  .week { display:grid; grid-template-columns:repeat(7,1fr); grid-template-rows:auto repeat(4,1.8rem); gap:4px; text-align:center; background:repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px calc(100% / 7)) }
+  .week span { color:var(--muted); font-size:.8rem }
+  b { color:var(--bg); background:var(--accent-2); border-radius:5px; line-height:1.8rem }
+  [data-key=B] { background:var(--accent-3) }
+  [data-key=C] { background:var(--text) }
+  [data-key=D] { background:var(--accent) }
+  label,.result { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap }
+  input { accent-color:var(--accent); cursor:pointer }
+  input[type=range] { flex:1; min-width:5rem; height:26px }
+  .result { border-top:1px solid var(--line); padding-top:.7rem; justify-content:space-between; color:var(--muted); font-size:.82rem }
+  output { display:block; font-family:var(--font-mono); color:var(--text) }
+</style>

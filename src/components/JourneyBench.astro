@@ -1,0 +1,39 @@
+---
+import type { Lang } from "../i18n";
+interface Props { lang: Lang }
+const es = Astro.props.lang === "es";
+const metrics = [
+  [es ? "Arranque hasta el primer fotograma" : "Launch to first frame", 1002, 834],
+  [es ? "Carga y creación de QML" : "Loading and creating QML", 511, 318],
+  [es ? "Marcar un hábito · hilo de interfaz" : "Checking a habit · UI thread", 129, 39],
+  [es ? "Marcar un hábito · hasta el fotograma" : "Checking a habit · time to frame", 147, 58],
+  [es ? "Cambio de sección · primer fotograma" : "Switching sections · first frame", 98, 65],
+] as const;
+---
+<figure>
+  <figcaption>Android · ARM64 · 60 Hz</figcaption>
+  {metrics.map(([label,before,after]) =>
+    <div class="metric">
+      <div class="label">{label}<strong>−{Math.round(100*(1-after/before))}%</strong></div>
+      {[before, after].map((value,i) =>
+        <div class="row">
+          <span>0.34.{i+1}</span>
+          <div class="track"><div style={`width:${100*value/before}%`}></div></div>
+          <span>{value} ms</span>
+        </div>)}
+    </div>)}
+  <small>{es ? "Medianas. Cada par de barras toma como referencia su propio tiempo en 0.34.1." : "Medians. Each pair of bars uses its own 0.34.1 time as the baseline."}</small>
+</figure>
+<style>
+  figure { margin-inline:0; padding:1.2rem; background:var(--surface); border:1px solid var(--line); border-radius:12px }
+  figcaption { font:1.25rem var(--font-pixel); color:var(--accent) }
+  .metric { margin:1.1rem 0 }
+  .label { display:flex; justify-content:space-between; gap:.75rem; line-height:1.35; margin-bottom:.45rem; font-size:.96rem }
+  strong { color:var(--accent-2) }
+  .row { display:grid; grid-template-columns:6ch 1fr 8ch; gap:.6rem; align-items:center; font: .8rem/1.7 var(--font-mono) }
+  .row span:last-child { text-align:right }
+  .track { background:var(--surface-2); border-radius:4px; overflow:hidden }
+  .track div { background:var(--muted); height:7px }
+  .row:last-child .track div { background:var(--accent-2) }
+  small { display:block; color:var(--muted); line-height:1.4 }
+</style>

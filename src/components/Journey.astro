@@ -1,0 +1,212 @@
+---
+import type { Lang } from "../i18n";
+const images = import.meta.glob<{ src: string }>("../assets/journey/*.webp", { eager: true, import: "default" });
+const shot = (mode: string, id: string) => images[`../assets/journey/${mode}-${id}.webp`]?.src;
+const initial = shot("escritorio", "hoy");
+interface Props { lang: Lang }
+const es = Astro.props.lang === "es";
+const screens = [
+  ["hoy", es ? "Hoy" : "Today", es ? "El próximo bloque, las tareas pendientes y las rachas de hábitos, de un vistazo." : "Check the next time block, open tasks and habit streaks at a glance."],
+  ["planner", es ? "Planificador" : "Planner", es ? "Arrastra un bloque para cambiarlo de hora o de área. El calendario recoge el cambio." : "Drag a block to change its time or category. The calendar updates with it."],
+  ["calendario", es ? "Calendario" : "Calendar", es ? "Los planes, las citas y las tareas con fecha comparten la misma semana." : "Plans, appointments and tasks with deadlines share one weekly view."],
+  ["tareas", es ? "Tareas" : "Tasks", es ? "Divide una tarea en pasos. Para cerrarla tendrás que completar cada uno." : "Break a task into steps. Finish every step before checking off the task."],
+  ["habitos", es ? "Hábitos" : "Habits", es ? "Marca cada día y sigue la racha. El mapa de calor permite leer el año entero." : "Check off each day and follow your streak. The heatmap shows the entire year."],
+  ["dinero", es ? "Dinero" : "Money", es ? "Revisa los movimientos del mes y compara el gasto de cada categoría." : "Review monthly transactions and compare spending across categories."],
+  ["inversiones", es ? "Inversiones" : "Investments", es ? "El gráfico separa lo que aporta cada compra de lo que cambia la cotización." : "Track price changes separately from the money you put into your portfolio."],
+  ["informes", es ? "Informes" : "Reports", es ? "Compara semanas, meses o años y exporta el desglose a CSV." : "Compare weeks, months or years and export the breakdown as CSV."],
+  ["notas", es ? "Notas" : "Notes", es ? "Escribe en Markdown y fija una nota para tenerla a mano en Hoy." : "Write in Markdown and pin a note to keep it handy in Today."],
+  ["backlog", "Backlog", es ? "Separa libros, series y juegos en curso de lo que quieres empezar después." : "Keep the books, shows and games you’ve started separate from what’s up next."],
+  ["compras", es ? "Compras" : "Shopping", es ? "Agrupa lo que quieres comprar y guarda enlaces y comentarios junto a cada artículo." : "Group shopping lists and save links and comments alongside each item."],
+] as const;
+const modes = [
+  ["escritorio", es ? "Escritorio" : "Desktop"],
+  ["movil", es ? "Móvil" : "Mobile"],
+  ["escritorio-oscuro", es ? "Oscuro" : "Dark"],
+];
+const previous = es ? "Sección anterior" : "Previous section";
+const next = es ? "Sección siguiente" : "Next section";
+const zoom = es ? "Ampliar captura" : "Enlarge screenshot";
+---
+<section data-journey aria-label={es ? "Explorar Journey" : "Explore Journey"}>
+  <div class="sections">
+    {screens.map(([id,name,caption],i) =>
+      <button data-node={id} data-caption={caption} data-desktop={shot("escritorio", id)}
+        data-mobile={shot("movil", id)} data-dark={shot("escritorio-oscuro", id)}
+        aria-pressed={i===0 ? "true" : "false"}>{name}</button>)}
+  </div>
+  <div class="gallery">
+    <div class="tools">
+      <div class="modes">{modes.map(([id,name],i) => <button data-mode={id} aria-pressed={i===0 ? "true" : "false"}>{name}</button>)}</div>
+      <button data-play data-start={es ? "Recorrido" : "Tour"} data-stop={es ? "Pausar" : "Pause"}>▷ {es ? "Recorrido" : "Tour"}</button>
+    </div>
+    <a class="preview" href={initial} aria-label={zoom}>
+      <img src={initial} alt={screens[0][1]} width="1920" height="1080" />
+      <span aria-hidden="true">⤢</span>
+    </a>
+    <div class="controls">
+      <strong class="pixel" aria-live="polite">{screens[0][1]}</strong>
+      <small data-count>01 / 11</small>
+      <button data-step="-1" aria-label={previous}>←</button>
+      <button data-step="1" aria-label={next}>→</button>
+    </div>
+    <p>{screens[0][2]}</p>
+  </div>
+  <dialog aria-label={zoom}>
+    <div class="controls">
+      <strong aria-live="polite"></strong>
+      <button data-step="-1" aria-label={previous}>←</button>
+      <button data-step="1" aria-label={next}>→</button>
+      <button data-close aria-label={es ? "Cerrar" : "Close"}>×</button>
+    </div>
+    <div class="full"><button aria-label={zoom}><img alt="" /></button></div>
+  </dialog>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-journey]");
+  if (root) {
+    const buttons = (selector: string) => [...root.querySelectorAll<HTMLButtonElement>(selector)];
+    const nodes = buttons("[data-node]");
+    const modes = buttons("[data-mode]");
+    const dialog = root.querySelector("dialog")!;
+    const link = root.querySelector<HTMLAnchorElement>(".preview")!;
+    const full = dialog.querySelector(".full")!;
+    const play = buttons("[data-play]")[0];
+    const params = new URLSearchParams(location.search);
+    let current = Math.max(0, nodes.findIndex(n => n.dataset.node === params.get("view")));
+    let preferred = modes.find(m => m.dataset.mode === params.get("device")) ?? modes[0];
+    let timer: number | undefined;
+
+    function show(index: number) {
+      current = (index + nodes.length) % nodes.length;
+      const node = nodes[current];
+      const name = node.textContent!;
+      nodes.forEach(n => n.setAttribute("aria-pressed", String(n === node)));
+      modes[1].hidden = !node.dataset.mobile;
+      modes[2].hidden = !node.dataset.dark;
+      const mode = preferred.hidden ? modes[0] : preferred;
+      modes.forEach(m => m.setAttribute("aria-pressed", String(m === mode)));
+      const src = (mode === modes[1] ? node.dataset.mobile : mode === modes[2] ? node.dataset.dark : node.dataset.desktop)!;
+      link.href = src;
+      for (const img of root!.querySelectorAll("img")) {
+        img.src = src;
+        img.alt = `Journey · ${name} · ${mode.textContent}`;
+      }
+      full.classList.remove("zoomed");
+      root!.querySelector(".gallery strong")!.textContent = name;
+      dialog.querySelector("strong")!.textContent = name + " · " + mode.textContent;
+      root!.querySelector("p")!.textContent = node.dataset.caption!;
+      root!.querySelector("[data-count]")!.textContent = String(current + 1).padStart(2,"0") + " / " + nodes.length;
+      const url = new URL(location.href);
+      url.searchParams.set("view", node.dataset.node!);
+      url.searchParams.set("device", mode.dataset.mode!);
+      if (current === 0 && mode === modes[0]) {
+        url.searchParams.delete("view");
+        url.searchParams.delete("device");
+      }
+      history.replaceState(history.state, "", url);
+      document.querySelector<HTMLAnchorElement>("[data-lang-switch]")!.search = url.search;
+    }
+    function stop() {
+      window.clearInterval(timer);
+      timer = undefined;
+      play.textContent = "▷ " + play.dataset.start;
+    }
+    function select(index: number) {
+      stop();
+      show(index);
+    }
+    play.onclick = () => {
+      if (timer !== undefined) return stop();
+      play.textContent = "Ⅱ " + play.dataset.stop;
+      timer = window.setInterval(() => show(current + 1), 5000);
+    };
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+    nodes.forEach((node,i) => node.onclick = () => select(i));
+    modes.forEach(mode => mode.onclick = () => { preferred = mode; select(current); });
+    buttons("[data-step]").forEach(b => b.onclick = () => select(current + Number(b.dataset.step)));
+    link.onclick = e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      stop();
+      dialog.showModal();
+    };
+    buttons("[data-close]")[0].onclick = () => dialog.close();
+    dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+    dialog.onclose = () => full.classList.remove("zoomed");
+    full.querySelector("button")!.onclick = () => full.classList.toggle("zoomed");
+    root.onkeydown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || full.classList.contains("zoomed")) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      select(current + (e.key === "ArrowRight" ? 1 : -1));
+      if (nodes.includes(e.target as HTMLButtonElement)) nodes[current].focus();
+    };
+    show(current);
+  }
+</script>
+
+<style>
+  section {
+    display:grid;
+    grid-template-columns: minmax(0,1fr);
+    margin-top:1.6rem;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:16px;
+    overflow:hidden;
+  }
+  button {
+    background:none;
+    color:var(--muted);
+    font:inherit;
+    cursor:pointer;
+    padding:0;
+    border:0;
+  }
+  button:hover { color:var(--text) }
+  .sections { display:flex; flex-wrap:wrap; gap:.3rem; padding:.85rem; border-bottom:1px solid var(--line) }
+  [data-node] { font-size:.86rem; padding:.3rem .6rem; border-radius:6px }
+  [data-node]:hover { background:var(--surface-2) }
+  [data-node][aria-pressed=true] { color:var(--bg); background:var(--accent); font-weight:600 }
+  .pixel { font-size:1.3rem }
+  .preview img[src*="movil-"] { height:min(64vh, 550px) }
+  small { font-size:.8rem; color:var(--muted) }
+  .gallery { padding:1.1rem; min-width:0 }
+  .tools,.modes,.controls { display:flex; align-items:center; gap:.4rem }
+  .tools { justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap }
+  .tools button { padding:.35rem .65rem; font-size:.86rem; border-radius:6px }
+  .modes { background:var(--bg); padding:3px; border-radius:9px; gap:0 }
+  .modes [aria-pressed=true] { background:var(--surface-2); color:var(--text) }
+  [data-play] { color:var(--accent-2) }
+  .preview { position:relative; display:block; cursor:zoom-in; border-radius:9px; background:var(--bg) }
+  .preview img { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; border-radius:inherit }
+  .preview span { position:absolute; right:10px; bottom:10px; background:var(--ink); color:white; width:34px; text-align:center; border-radius:7px; font-size:1.3rem }
+  .controls { margin-top:1rem }
+  .controls strong { margin-right:auto }
+  .controls small { font-family:var(--font-mono); margin-right:.5rem }
+  .controls button { border:1px solid var(--line); border-radius:8px; width:38px; height:38px; font-size:1.25rem; color:var(--text) }
+  .controls button:hover { border-color:var(--accent); color:var(--accent) }
+  p { color:var(--muted); margin:.4rem 0 0; font-size:.98rem; line-height:1.45; min-height:2.9em }
+  dialog { width:96vw; max-width:96vw; max-height:96dvh; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--text) }
+  dialog::backdrop { background:#080615e8 }
+  dialog .controls { margin:.6rem; font-size:.9rem }
+  .full { overflow:auto; max-height:calc(96dvh - 5rem) }
+  .full button { display:block; width:100%; cursor:zoom-in }
+  .full img { display:block; margin:auto; max-height:calc(96dvh - 5rem); object-fit:contain }
+  .zoomed button { width:max-content; min-width:100%; cursor:zoom-out }
+  .zoomed img { max-height:none; max-width:none; min-width:100% }
+  @media(max-width:960px) {
+    .sections { padding:.5rem; gap:.15rem }
+    [data-node] { padding:.25rem .4rem; font-size:.8rem }
+    .gallery { padding:.75rem }
+    .tools button { padding:.35rem .42rem; font-size:.8rem }
+    .tools { margin-bottom:.65rem }
+    .preview:has(img[src*="movil-"]) img { height:380px }
+  }
+  @media(max-width:380px) {
+    .gallery { padding:.5rem }
+    .tools button { padding:.35rem .24rem; font-size:.75rem }
+    [data-node] { font-size:.72rem }
+  }
+</style>

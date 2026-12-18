@@ -33,8 +33,6 @@ const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.ho
       <button class="clock-btn" data-time type="button" aria-label={fill(tr.clockAria, { t: tr.times[0].toLowerCase() })} style={pctRect({ x: 158, y: 16, w: 17, h: 17 })}></button>
       <button class="cat" data-cat="orange" aria-label={tr.catOrange} style={pctRect(cats.orange.hit)}></button>
       <button class="cat" data-cat="grey" aria-label={tr.catGrey} style={pctRect(cats.grey.hit)}></button>
-      <div class="bubble" data-bubble="orange" style={`left:${(cats.orange.x / W) * 100}%;top:${((cats.orange.y - 20) / H) * 100}%`} hidden>{lang === "en" ? "meow" : "miau"}</div>
-      <div class="bubble" data-bubble="grey" style={`left:${((cats.grey.x + 8) / W) * 100}%;top:${((cats.grey.y - 22) / H) * 100}%`} hidden>mrrr?</div>
     </div>
   </div>
 
@@ -175,13 +173,8 @@ const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.ho
   }
   for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-cat]")) {
     const id = btn.dataset.cat as CatId;
-    const bubble = root.querySelector<HTMLElement>(`[data-bubble="${id}"]`)!;
-    let hide = 0;
     btn.addEventListener("click", () => {
       if (!busy(id)) stretch(id, true);
-      bubble.hidden = false;
-      clearTimeout(hide);
-      hide = window.setTimeout(() => (bubble.hidden = true), 1600);
     });
   }
   let nextStretch = 0;
@@ -360,16 +353,6 @@ const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.ho
   .cat:focus-visible {
     outline: 2px dashed var(--accent);
   }
-  .bubble {
-    position: absolute;
-    translate: -50% 0;
-    padding: 2px 8px;
-    white-space: nowrap;
-    background: var(--cream);
-    color: var(--ink);
-    font-family: var(--font-pixel);
-    border: 2px solid var(--ink);
-  }
   .room-hud {
     display: grid;
     justify-items: center;
@@ -452,8 +435,7 @@ const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.ho
     transform-origin: var(--fx) var(--fy);
     animation: zoom-in 0.34s cubic-bezier(0.55, 0, 0.85, 0.35) forwards;
   }
-  .room.zoom .hotspot-label,
-  .room.zoom .bubble {
+  .room.zoom .hotspot-label {
     opacity: 0 !important;
   }
   @keyframes zoom-in {

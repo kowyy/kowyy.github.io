@@ -1,0 +1,476 @@
+---
+title: Journey
+description: Hice Journey para tener en un solo sitio mi calendario, mis tareas, mis hábitos, mis notas y mis cuentas.
+date: 2026-12-18
+area: Apps
+stack: ["C++", "Qt 6", "QML", "Syncthing"]
+tags: [Qt Test, JSON, C++17, productividad, calendario, finanzas, Android, Linux, Windows]
+status: en curso
+featured: true
+cover: /img/journey/icon.svg
+---
+
+import Gallery from "../../../components/Journey.astro";
+import Graph from "../../../components/JourneyGraph.astro";
+import Lanes from "../../../components/JourneyLanes.astro";
+import Replay from "../../../components/JourneyReplay.astro";
+import Sync from "../../../components/JourneySync.astro";
+import Bench from "../../../components/JourneyBench.astro";
+import Merge from "../../../components/JourneyMerge.astro";
+
+## Por qué hice Journey
+
+Me resultaba raro tener que abrir tres aplicaciones para organizar una tarde. En una miraba a qué hora tenía clase, en otra apuntaba lo que tenía que entregar y en una tercera llevaba la cuenta de los días que había ido al gimnasio. Quería poder organizarme en un solo sitio, tanto en el ordenador como en el móvil.
+
+En Journey puedo mirar la semana en el **calendario**, buscar un hueco en el **planificador** y reservarlo para entrenar. Al abrir **Hoy** veo ese bloque junto a las tareas pendientes y los hábitos que me he propuesto mantener. Si al final cambio el entrenamiento de día, puedo moverlo sin que cuente como hecho.
+
+También quería tener a mano las cosas que no tienen fecha. Ahí guardo notas, la lista de la compra y los libros, juegos y series que quiero empezar. Y cuando reviso el mes, puedo consultar los gastos y las inversiones sin salir de Journey.
+
+## Arquitectura de la aplicación
+
+Journey está escrita en **C++17 y QML con Qt 6**. El recorrido que sigue una pulsación ayuda a entender cómo está repartido el código. Los fragmentos corresponden a la versión `0.197.0`.
+
+| Pieza | Responsabilidad |
+| --- | --- |
+| `Main.qml` y las páginas | Componer las vistas, responder a gestos y cargar cada sección. |
+| `Backend` | Exponer operaciones a QML y aplicar las reglas de cada sección. |
+| `Store` | Identificar registros, agrupar cambios, guardar y fusionar versiones. |
+| `Platform` | Resolver diferencias del sistema, como las rutas y las alarmas de Android. |
+
+Al arrancar, `main.cpp` registra los objetos que necesita la interfaz antes de cargar `Main.qml`. Esta línea explica de dónde sale el nombre `backend` que aparece en las vistas.
+
+```cpp
+engine.rootContext()->setContextProperty("backend", &backend);
+```
+
+`Backend` es un único objeto de cara a QML. Por dentro, las definiciones se reparten entre archivos como `backend_habits.cpp`, `backend_planner.cpp` y `backend_money.cpp`. Así, la tarjeta de Hoy y la vista de Hábitos llaman a la misma operación aunque presenten los datos de maneras distintas.
+
+### La frontera entre QML y C++
+
+Hay dos direcciones de comunicación. Al pulsar una tarjeta, la vista llama a un método de C++. En sentido contrario, cuando cambian los registros, el backend incrementa una revisión y emite una señal. Esta declaración de `backend.h` conecta las dos mitades de la lectura.
+
+```cpp
+Q_PROPERTY(int revision READ revision NOTIFY changed)
+```
+
+El motor de QML puede observar una propiedad leída durante la evaluación de una expresión. Una llamada como `backend.habits()` por sí sola no le dice qué claves de un `QHash` consultó C++. Leer también la revisión introduce una dependencia observable. Esta es una reducción del patrón para una vista que está siempre visible.
+
+```js
+readonly property var rows: {
+    const revision = backend.revision
+    return backend.habits()
+}
+```
+
+El identificador local parece inútil y, sin embargo, quitar esa lectura cambia el comportamiento. Cuando se emite `changed()`, la expresión puede volver a evaluarse. El precio es la granularidad. Una sola revisión para todo el backend puede despertar un gráfico de inversiones al marcar un hábito. Más adelante se ve cómo las páginas regulan cuándo aceptan esa revisión.
+
+También importa qué cruza la frontera. En C++ el almacén maneja `QJsonObject`. Muchas consultas del backend devuelven `QVariantList` de mapas preparados para la vista. Por ejemplo, cada aparición de una serie del calendario incorpora la fecha que se está mostrando y el estado calculado para ese día. El objeto que consume QML puede contener más información que el registro persistido.
+
+### De una pulsación a una marca
+
+En escritorio, `HabitRow.qml` dibuja los días en una fila. En el móvil, `HabitCard.qml` los agrupa en una tarjeta. Al tocar un día, la tarjeta pasa dos datos a C++ mediante un método declarado con `Q_INVOKABLE`.
+
+```js
+onTapped: backend.toggleHabit(card.habit.id, day.iso)
+```
+
+En `backend_habits.cpp`, la combinación de esos dos valores identifica la marca.
+
+```cpp
+void Backend::toggleHabit(const QString &id, const QString &date) {
+    if (m_store.get("habits", id).isEmpty() || !dateOf(date).isValid())
+        return;
+    const QString checkId = id + "_" + date;
+    BackendTransaction transaction(this);
+    if (!m_store.get("checks", checkId).isEmpty())
+        m_store.remove("checks", checkId);
+    else
+        m_store.put("checks", QJsonObject{{"id", checkId}, {"habit", id}, {"date", date}});
+}
+```
+
+Si el hábito se llama internamente `gym`, la marca del 18 de diciembre tiene la clave `gym_2026-12-18`. Si marco ese mismo día en dos dispositivos sin conexión, ambos generan la misma clave. Al sincronizar hay dos versiones de una marca. La racha solo cuenta ese día una vez.
+
+### Cuándo se escribe en disco
+
+La línea `BackendTransaction transaction(this)` aprovecha la duración de los objetos locales de C++. El constructor abre un grupo de cambios con `begin()`. Al salir del ámbito, el destructor cierra el grupo con `end()` y llama a `commit()`. Una acción que afecta a varias filas se puede deshacer de una vez.
+
+Aquí es donde el escritorio y Android toman caminos distintos. Este es el método de `backend.cpp`.
+
+```cpp
+void Backend::commit() {
+    if (Platform::isAndroid) {
+        m_savePending = true;
+        m_saveDelay.start();
+    } else {
+        saveNow();
+    }
+    ++m_revision;
+    emit changed();
+}
+```
+
+En escritorio, `saveNow()` escribe antes de avisar a la interfaz. En Android, cada cambio reinicia un temporizador de **400 ms**. Si marco tres hábitos seguidos, QML puede mostrar cada pulsación mientras las tres escrituras se agrupan en una. Antes de sincronizar, pasar a segundo plano o salir, `flushSave()` guarda lo pendiente.
+
+El coste que intento evitar es concreto. `Store::save` serializa todas las colecciones del dispositivo. Primero incorpora los cambios que otro proceso, como el importador, haya escrito en el mismo archivo. Después escribe el JSON con `QSaveFile`, que prepara un archivo temporal y lo sustituye al confirmar la operación.
+
+### Cómo se conectan las clases
+
+Puedo crear una tarea desde Hoy o desde Tareas. Las dos vistas llaman a la misma función de C++. Con los hábitos pasa algo parecido en el móvil y el escritorio. El grafo sigue ambas operaciones hasta el archivo que comparten.
+
+<Graph lang="es" />
+
+## Anatomía de Store
+
+### Tres índices, tres preguntas
+
+La declaración de los contenedores en `store.h` resume el modelo de lectura.
+
+```cpp
+QHash<QString, QHash<QString, QJsonObject>> m_records;
+mutable QHash<QString, QList<QJsonObject>> m_live;
+mutable QHash<QString, QByteArray> m_seen;
+```
+
+- **¿Qué versión tengo de esta clave?** `m_records[colección][id]` conserva también las eliminaciones. El acceso puntual tiene coste esperado constante respecto al número de registros, con claves de longitud acotada. `get` oculta las marcas de borrado al consumidor.
+- **¿Qué filas debo enseñar y en qué orden?** `m_live` guarda una lista por colección. La primera llamada a `all` recorre los N registros, descarta los eliminados y ordena los V vivos por `(createdAt, id)`. El coste es `O(N + V log V)`. Una escritura invalida la lista completa de esa colección.
+- **¿He procesado este contenido?** `m_seen` asocia cada ruta a la última huella aceptada. Cambiar una nota invalida una lista en memoria. Recibir un archivo obliga a comprobar sus bytes. Son dos cachés con unidades de invalidación diferentes.
+
+El orden de presentación y el orden de resolución de conflictos son independientes. `put` conserva la fecha de creación de un registro existente y actualiza la de modificación. Si escribo tres veces en la misma nota, cambia qué versión gana sin que la nota salte de posición en la lista base.
+
+### El error de devolver una referencia
+
+La firma de `all` devuelve `QList<QJsonObject>` por valor. En una versión anterior devolvía una referencia a la entrada de caché. El fallo aparecía al borrar una tarea con subtareas. La primera eliminación invalidaba la lista sobre la que seguía iterando el bucle. El comentario de `store.h` documenta el acceso a memoria liberada en la versión 0.65.2.
+
+El contrato actual permite escribir este patrón. El ejemplo usa nombres de colección y claves ilustrativos.
+
+```cpp
+const auto snapshot = store.all("tasks");
+for (const auto &row : snapshot) {
+    if (row.value("parent").toString() == parentId)
+        store.remove("tasks", row.value("id").toString());
+}
+```
+
+La copia de `QList` comparte el almacenamiento hasta que se modifica. Al quitar la entrada de `m_live`, la variable local mantiene vivos los datos. El `const` evita además que el recorrido solicite iteradores mutables. La lectura corresponde a una instantánea. Una fila añadida durante el bucle solo aparecerá en una consulta posterior.
+
+### Qué promete una transacción
+
+El contador `m_depth` permite anidar grupos. `note` guarda la imagen anterior la **primera** vez que se toca cada par de colección e identificador. Supongamos que una acción cambia una nota de A a B, abre un grupo interior, escribe C y cierra ambos niveles.
+
+| Operación | Texto | Imagen guardada |
+| --- | --- | --- |
+| Primer `put` | B | A |
+| `put` anidado | C | A |
+| `end` exterior | C | Un paso para recuperar A |
+| `undo` | A | C queda disponible para rehacer |
+| `redo` | C | A vuelve al historial |
+
+`Store::apply` construye el paso inverso mientras restaura las filas. La versión restaurada recibe un `updatedAt` nuevo. De lo contrario, durante la próxima sincronización volvería a ganar C sobre el A restaurado. Deshacer una creación produce una marca de borrado por el mismo motivo.
+
+El historial admite 100 grupos de deshacer. Ese límite cuenta acciones y una sola puede tocar miles de filas. Tampoco hay aislamiento entre procesos. `BackendTransaction` agrupa el historial y dispara el guardado al salir del ámbito. Si falla el disco, `saveNow` emite `failed` y la mutación sigue en memoria. La sustitución atómica del archivo protege el contenido anterior, pero no revierte la operación en RAM.
+
+## Sincronización sin servidor
+
+Puedo apuntar un gasto en el móvil sin cobertura y seguir escribiendo una nota en el portátil. Cada dispositivo escribe en su propio `data.<dispositivo>.json`. Syncthing copia los archivos entre equipos y Journey decide qué versión conservar de cada registro.
+
+Prueba a hacer un cambio en cada dispositivo y luego pulsa las flechas. También puedes conectarlos antes de editar.
+
+<Sync lang="es" />
+
+### Paralelismo y orden de aplicación
+
+El backend escucha cambios de archivo y directorio con `QFileSystemWatcher`. Cada aviso reinicia un temporizador de 400 ms. Otro temporizador consulta la carpeta cada 60 segundos, y la aplicación también sincroniza al recuperar el primer plano. El temporizador de escritura de Android y el de lectura de la carpeta son independientes aunque compartan intervalo.
+
+`Store::refresh` enumera los archivos por nombre, los lee y calcula la huella de cada uno. Si detecta una diferencia, lanza el análisis del JSON en una tarea con `std::launch::async`. Cada tarea captura sus bytes por valor. Al final se recogen los futuros en el orden de enumeración.
+
+```cpp
+bool changed = false;
+for (auto &file : pending)
+    changed |= mergeDocument(file.path, file.signature, file.document.get());
+return changed;
+```
+
+El operador `|=` es importante. Si se sustituyera por `changed = changed || mergeDocument(...)`, el cortocircuito omitiría el resto de los documentos en cuanto el primero aportara una actualización. El resultado booleano seguiría pareciendo correcto, pero faltarían registros.
+
+Los trabajadores construyen documentos. Solo el hilo que recoge los futuros llama a `mergeDocument` y modifica los índices. Esto evita escrituras concurrentes en `m_records` durante esa fase. También implica que `get()` puede bloquear al llamador si el primer archivo aún se está procesando. Con F archivos modificados se lanzan F tareas, sin un límite propio de concurrencia en este bucle.
+
+Si el documento está truncado y el analizador no devuelve un objeto, `mergeDocument` sale antes de registrar la huella. Una lectura posterior lo volverá a intentar. Un objeto JSON válido con campos ausentes sí puede superar esta comprobación. Validar la sintaxis y validar el esquema completo son garantías distintas.
+
+### Cuando los dos editan la misma nota
+
+La unidad de fusión es **el registro completo**. Para una misma colección e identificador gana el `updatedAt` más alto. Si edito el título de una nota en el portátil y el texto en el móvil sin sincronizar entre medias, puedo perder una de las ediciones. Es el coste de resolver el conflicto con una sola comparación temporal por registro.
+
+Hay un detalle con los relojes. Si el móvil me envía una versión fechada en el futuro y yo la corrijo, mi edición debe quedar por delante de la que acabo de leer. `Store::stampAfter` calcula el siguiente valor así.
+
+```cpp
+qint64 Store::stampAfter(const QJsonObject &before) { return qMax(now(), stampOf(before) + 1); }
+```
+
+Si dos dispositivos escriben en el mismo milisegundo, `Store::merge` compara los bytes del JSON compacto. El orden de llegada deja de importar. En este ejemplo, los números son milisegundos ficticios y A y B representan dos textos distintos.
+
+<Merge lang="es" />
+
+### Por qué converge y dónde deja de hacerlo
+
+Para una clave fija y registros ya normalizados, definamos `K(r) = (updatedAt, bytesCompactos)`. La comparación es lexicográfica. Primero se compara la fecha y solo en caso de empate se serializan los contendientes distintos. Este es el filtro de `Store::merge`.
+
+```cpp
+if (!mine.isEmpty()) {
+    if (stampOf(incoming) < stampOf(mine))
+        return false;
+    // The same instant on two devices: the same record has to win on both.
+    if (stampOf(incoming) == stampOf(mine) && (incoming == mine || bytesOf(incoming) <= bytesOf(mine)))
+        return false;
+}
+```
+
+Con la misma representación de los datos en ambos extremos, conservar el máximo se comporta como un registro de última escritura ganadora, o **LWW**. Para una clave ausente podemos usar un valor mínimo. De ahí salen tres propiedades verificables.
+
+| Propiedad | Consecuencia |
+| --- | --- |
+| Idempotencia · `max(a,a) = a` | Reenviar una versión no crea una fila extra. |
+| Conmutatividad · `max(a,b) = max(b,a)` | Se puede invertir el orden de entrega. |
+| Asociatividad · `max(max(a,b),c) = max(a,max(b,c))` | Dos equipos pueden fusionarse antes de recibir al tercero. |
+
+Si cesan las escrituras y todas las réplicas terminan recibiendo el mismo conjunto de versiones, el máximo por clave coincide. La afirmación se limita a registros normalizados y a una serialización compatible. Por ejemplo, al migrar registros antiguos sin `createdAt` ni `seq`, `normalized` puede asignar un contador local. Tampoco se replica el historial de deshacer.
+
+Hay un límite más sutil. Imagina una serie con `doneOn = []`. El portátil añade el lunes y el teléfono añade el martes mientras están desconectados. Se comparan dos versiones del **mismo evento** y puede quedar un solo día. Dos marcas de hábito de días distintos sí sobreviven porque tienen claves distintas. La elección de la clave define qué ediciones pueden coexistir.
+
+Separar cada excepción de calendario en un registro por día permitiría combinar esos dos cambios. A cambio habría que especificar qué ocurre con las excepciones huérfanas al borrar una serie o recortarla. Es una alternativa de diseño, no una garantía de esta versión.
+
+### Borrar y deshacer
+
+Si borrara una nota eliminando toda huella de ella, un portátil que lleva una semana apagado podría traerla de vuelta. Por eso `Store::remove` conserva el identificador, las dos fechas y `deleted: true`. La marca de borrado viaja en los archivos y participa en la misma comparación que una edición.
+
+Deshacer plantea el problema inverso. Si llega una versión ganadora de un registro que está en el historial, Journey vacía el historial de deshacer y rehacer. Es una decisión conservadora. Se pierden también otros pasos pendientes, pero un Ctrl+Z ya no puede restaurar una versión antigua encima de la que acaba de llegar.
+
+## Un fallo que sobrevivía a la sincronización
+
+En Android, Syncthing podía devolverle a un archivo su fecha de modificación anterior. Bastaba cambiar `aaaa` por `bbbb` en una nota para que el tamaño también coincidiera. Los bytes habían cambiado, pero el ordenador seguía viendo la nota antigua.
+
+La corrección está en `signatureOf`, en `store.cpp`. Journey compara una huella del contenido para decidir si tiene que volver a interpretar el JSON. Aquí MD5 solo sirve para detectar cambios accidentales. No autentica el archivo ni protege sus datos.
+
+```cpp
+QByteArray signatureOf(const QByteArray &bytes) {
+    return QCryptographicHash::hash(bytes, QCryptographicHash::Md5);
+}
+```
+
+La prueba de regresión `aChangeOfTheSameSizeAndTimeIsStillRead` crea dos almacenes en una carpeta temporal. Uno escribe la nota, el otro la lee. Después se cambia el texto, se comprueba que el tamaño sigue igual y se restaura a mano la fecha anterior. Estas son las comprobaciones finales de `tests/journey_tests.cpp`.
+
+```cpp
+QVERIFY(pc.refresh());
+QCOMPARE(pc.get("notes", "n1").value("text").toString(), QString("bbbb"));
+// Read again unchanged, it is nothing new.
+QVERIFY(!pc.refresh());
+```
+
+La última aserción importa tanto como la primera. Un lector que anunciara cambios en cada consulta también encontraría `bbbb`, pero obligaría a reconstruir la interfaz una y otra vez.
+
+## Experimento con el almacén real
+
+### Treinta órdenes de entrega
+
+Para poner a prueba el razonamiento anterior preparé un programa independiente que enlaza el `store.cpp` de Journey. Cada ejecución empieza en una carpeta temporal con datos sintéticos. La primera parte trabaja en memoria con una sola clave y tres versiones.
+
+| Texto | `createdAt` | `updatedAt` | Qué pone a prueba |
+| --- | --- | --- | --- |
+| A | 1 | 10 | Empate con B |
+| B | 1 | 10 | Desempate por bytes |
+| C | 1 | 9 | Una letra mayor con una fecha anterior |
+
+El programa recorre las seis permutaciones con `std::next_permutation`. En todas gana B. Después añade una cuarta versión, una marca de borrado con fecha 11, y recorre los 24 órdenes posibles. En cada uno comprueba el objeto completo, comprueba si está eliminado y vuelve a entregar todas las versiones. Las **30 secuencias** pasaron, incluidas las comprobaciones de que la segunda entrega ya no modifica el estado.
+
+Es una comprobación exhaustiva de estos dos conjuntos pequeños. No cubre migraciones, fallos de disco ni ediciones que siguen llegando durante la prueba.
+
+### Cuánto cuesta guardar una marca
+
+La segunda parte cambia una sola variable, el número de notas. Cada nota lleva un identificador decimal y 64 caracteres de texto. Hay un archivo por ensayo. Las instancias de lectura reutilizan el identificador del escritor porque `load` guarda una copia local si detecta un dispositivo nuevo. Usar otro identificador mezclaría el coste de lectura con el de esa primera escritura.
+
+**Mediciones locales en milisegundos**, con un Intel Core i7-11370H, GCC 16.2.1, `-O2` y Qt 6.12.1. El archivo temporal ya se ha escrito antes de medir. Cada celda es la mediana de 11 medias de lote, después de una ejecución de calentamiento.
+
+| Notas | Bytes | `refresh` sin cambios | `load` nuevo | `save` |
+| --- | --- | --- | --- | --- |
+| 100 | 13 851 | 0,037 | 0,208 | 0,301 |
+| 1 000 | 138 951 | 0,162 | 1,621 | 3,620 |
+| 10 000 | 1 398 951 | 1,494 | 15,166 | 50,715 |
+
+`refresh` se ejecuta diez veces por lote. Para `load` se crea y destruye un almacén por muestra y se verifica una clave. `save` escribe una vez por muestra, incluso si nada cambió. El control de `all` con la caché caliente hace mil consultas por lote y comprueba el tamaño. Dio entre 45 y 50 nanosegundos por llamada. Recorrer las diez mil filas queda fuera de esa cifra.
+
+La columna de `refresh` explica por qué una carpeta sin novedades sigue costando tiempo. Para B bytes repartidos en archivos legibles hay que leer y calcular huellas sobre B bytes. La caché evita el análisis sintáctico. Guardar añade la ordenación por colección, la serialización y el reemplazo del archivo. Con 10 000 notas, reescribir todo costó unas 34 veces lo que tardó la comprobación sin cambios.
+
+Es una medición de trabajo local con cachés calientes. No mide Syncthing, arranque en frío, almacenamiento Android ni latencia hasta el fotograma. Para comparar otro diseño repetiría el ensayo variando por separado el número de archivos, el tamaño del texto y el porcentaje de eliminaciones.
+
+[Descargar el programa de prueba en C++](/code/journey/store_probe.cpp). Para compilarlo hacen falta `store.h` y `store.cpp` de Journey 0.197.0, además de Qt Core. Desde la raíz de una copia local con el programa descargado:
+
+```bash
+g++ -O2 -std=c++17 -Isrc store_probe.cpp src/store.cpp $(pkg-config --cflags --libs Qt6Core) -o store_probe
+./store_probe
+```
+
+## El calendario como motor de consultas
+
+### Importar sin duplicar
+
+El importador de `backend_calendar.cpp` recompone primero las líneas plegadas. Una línea que empieza por espacio o tabulador prolonga la anterior. Para encontrar el valor de una propiedad busca el primer signo de dos puntos fuera de comillas. Al recorrer componentes anidados lleva un contador de profundidad, de modo que el contenido de una alarma interna no sustituya el del evento.
+
+Un evento de día completo permite seguir la transformación de principio a fin. Este es un fragmento de entrada sintético.
+
+```text
+BEGIN:VEVENT
+UID:trip-42
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20261221
+SUMMARY:Viaje
+END:VEVENT
+```
+
+El final de este intervalo es exclusivo. El día 21 ya queda fuera del viaje. Internamente Journey representa los días 18, 19 y 20 mediante un registro con `repeat = daily` y `until = 2026-12-20`, donde el límite sí es inclusivo. Para una sola jornada no hace falta crear una serie.
+
+La identidad se deriva de `UID` y `RECURRENCE-ID`. `stableId` calcula SHA-1 sobre ambos valores separados por una barra vertical y conserva los primeros 16 dígitos hexadecimales con el prefijo `ics_`. Son 64 bits de identificador y existe la posibilidad de colisión. Sin UID se usa el inicio concatenado con el título como alternativa.
+
+Al repetir la importación, una clave ya presente o borrada se omite. Esto evita duplicados y respeta eliminaciones locales. También significa que cambiar el título en origen y volver a importar con el mismo UID no actualiza la copia local. Una aparición desplazada lleva su propio `RECURRENCE-ID`. Una primera pasada recoge esas fechas para excluirlas de la serie original, incluso cuando la excepción aparece antes que la serie en el archivo.
+
+### Expandir solo la ventana visible
+
+`eventsBetween` recibe un intervalo cerrado. Para los eventos únicos basta comparar fechas ISO. Para las series se recorre cada día solicitado y se pregunta a `occursOn` si corresponde mostrarlo. Primero se comprueban el inicio, el límite `until` y las exclusiones `skip`. Estas son algunas de las reglas que quedan.
+
+```cpp
+if (repeat == "weekdays")
+    return day.dayOfWeek() <= 5;
+if (repeat == "weekly")
+    return first.daysTo(day) % 7 == 0;
+if (repeat == "monthly")
+    return day.day() == first.day();
+if (repeat == "yearly")
+    return day.day() == first.day() && day.month() == first.month();
+return day == first;
+```
+
+Una mensualidad iniciada el 31 de enero no genera una aparición el último día de febrero. Febrero no tiene día 31. Una repetición anual del 29 de febrero tiene el mismo comportamiento en años no bisiestos. Esta semántica sale directamente de la igualdad de los componentes de la fecha.
+
+Al expandir se conserva el inicio en `seriesDate`, se sustituye `date` en la copia y se resuelve su estado. Un bloque planificado cuyo final ya ha pasado puede aparecer como terminado con `autoDone` sin escribir en disco. Si lo vuelvo a abrir después de su fin, `openOn` guarda la excepción para ese día. Para un evento único se usa `keepOpen`.
+
+Con E registros vivos, R series, D días y K apariciones, una primera aproximación con listas de excepciones pequeñas es `O(E + R·D + K log K)` sobre una lista ya almacenada en caché. El último término ordena por fecha, día completo, inicio, fin, título e identificador. Los desempates impiden que dos citas a la misma hora cambien de sitio al ampliar la consulta.
+
+La aproximación deja de ser buena si una serie acumula años de excepciones. `skip` se recorre para cada candidato y `doneOn.contains` busca en una lista por aparición. Con S exclusiones y H marcas por serie, esos dos pasos pueden añadir `O(R·D·S + K·H)`. Para series largas se podría construir un conjunto de fechas por consulta y medir si compensa la memoria adicional.
+
+### Colocar intervalos sin solaparlos
+
+En el mes de escritorio, `CalendarPage.qml` agrupa días contiguos con el mismo identificador en tramos semanales. Ordena los tramos por inicio, mayor longitud y título. Para cada uno busca el primer carril libre en **todos** los días que ocupa. Una selección que se está arrastrando recibe prioridad.
+
+La demostración reproduce esa asignación para una fila de siete días, sin el recorte de altura de la cuadrícula. Deja D en jueves y activa la prioridad. Mira cómo cambia el número de carriles.
+
+<Lanes lang="es" />
+
+Sin prioridad, si un tramo necesita un carril nuevo, todos los anteriores tienen un tramo que sigue activo el día de inicio del nuevo. Esos tramos se solapan en ese día, así que cualquier distribución necesita al menos tantos carriles. El algoritmo voraz alcanza esa cota al procesar los tramos por inicio.
+
+Al reservar primero el jueves y viernes de D, A todavía cabe en el primer carril y B ocupa el segundo. C empieza el miércoles y atraviesa el fin de semana. Choca con B el miércoles y con D el jueves. Ahora necesita un tercer carril aunque nunca haya más de dos eventos el mismo día. El arrastre rompe la hipótesis del razonamiento anterior a cambio de mantener la selección arriba.
+
+## Reconstrucción de una cartera
+
+### Una reducción sobre operaciones ordenadas
+
+`backend_invest.cpp` ordena las operaciones por fecha con `std::stable_sort`. El orden de entrada se conserva dentro del mismo día. Esto importa si una compra de esa fecha aporta las unidades necesarias para una venta. Después, `replay` recorre la secuencia una vez con tres acumuladores principales, cantidad Q, coste pendiente C y resultado realizado R.
+
+Una compra de q unidades a precio p con comisión f suma q a Q y `q·p + f` a C. En una venta se calcula el coste medio antes de reducir la cantidad. Estas son las líneas centrales de la rama de venta.
+
+```cpp
+if (q > r.quantity + 1e-9)
+    r.ok = false;
+const double avg = r.quantity > 0 ? r.cost / r.quantity : 0, take = std::min(q, r.quantity);
+r.realized += take * (price - avg) - fee;
+r.cost -= take * avg;
+r.quantity -= take;
+r.sold += q * price - fee;
+```
+
+El caso de Qt Test `tradesAreReplayedAtAverageCost` compra 10 unidades a 100 € y 10 a 200 €. El coste medio es 150 €. Vender cinco a 300 € retira 750 € de coste y realiza otros 750 € de ganancia. Las 15 restantes mantienen el mismo coste medio porque `(C − q·C/Q) / (Q − q) = C/Q` mientras la posición siga abierta.
+
+El simulador parte de esas dos compras sin comisiones. La venta se liquida en euros. La última cotización, en dólares, solo se aplica a las unidades abiertas. Prueba a vender las 20 y después a cambiar el tipo de cambio.
+
+<Replay lang="es" />
+
+Con los valores iniciales, `15 × 250 × 0,9 = 3 375 €` de valor actual frente a 2 250 € de coste pendiente. El resultado latente es 1 125 €. La suma con el realizado da 1 875 €. Al cerrar la posición desaparece la exposición al precio y al cambio de divisa de este ejemplo.
+
+Hay dos tolerancias distintas en el código. Antes de reconstruir la posición, `settleSales` ajusta una venta al saldo completo si la diferencia valorada a su precio es inferior a un céntimo y el precio es positivo. Después, `replay` detecta excesos con un margen de `1e-9` unidades y lleva a cero los residuos diminutos. La primera regla expresa un criterio monetario y la segunda combate el error numérico de `double`.
+
+### Unir series que llegan a horas distintas
+
+`Portfolio::compute` reúne instantes de cotización, los ordena y elimina duplicados. `heldOn` memoriza por símbolo y fecha UTC si había una posición abierta. Así, una posición vendida hace meses no suele añadir horas de negociación a la curva actual. Si el filtro deja el vector vacío, se recupera el conjunto original de instantes.
+
+Para valorar cada lote en un instante t hace falta buscar en una serie ordenada que quizá no tenga muestra justo en t. `priceAt` resuelve la consulta con búsqueda binaria.
+
+```cpp
+double priceAt(const Portfolio::Series &s, qint64 t) {
+    if (s.t.isEmpty())
+        return std::nan("");
+    const auto it = std::upper_bound(s.t.begin(), s.t.end(), t);
+    const int index = it == s.t.begin() ? 0 : int(it - s.t.begin()) - 1;
+    return s.v[index];
+}
+```
+
+Con muestras a las 10:00 y 10:05, una consulta a las 10:03 toma la primera. La igualdad exacta también funciona porque `upper_bound` encuentra el primer instante estrictamente posterior. Hay una excepción importante. A las 09:59 se usa la primera muestra disponible, que pertenece al futuro de esa consulta. Esta aproximación visual sería problemática en una simulación histórica que exigiera conocer solo datos pasados.
+
+Para T instantes, el bucle avanza con un salto de `max(1, floor(T/500))`. Esto aproxima una densidad de dibujo, sin imponer un máximo estricto. Con 999 instantes visita 999. Con 1 000 visita 500 y el último índice es 998. Puede saltarse un extremo o un pico breve. Con P instantes visitados, L lotes y hasta M muestras por serie, las búsquedas de precio cuestan del orden de `O(P·L·log M)`, aparte de construir el eje común y resolver divisas.
+
+### El tiempo en el eje horizontal
+
+`ChartMath.js` calcula distancias entre instantes consecutivos en milisegundos. Para datos intradía comprime los huecos grandes. Esta operación solo cambia la posición horizontal de las muestras.
+
+```js
+var sorted = steps.slice().sort(function (x, y) { return x - y })
+var median = sorted[Math.floor(sorted.length / 2)]
+var intraday = median > 0 && median < 86400000 && times[n - 1] - times[0] < 28 * 86400000
+var x = [0]
+for (var k = 0; k < steps.length; ++k)
+    x.push(x[k] + (intraday && steps[k] > 3 * median ? median : steps[k]))
+var span = x[n - 1]
+for (var m = 0; m < n; ++m) out.push(span > 0 ? x[m] / span : m / (n - 1))
+```
+
+Con pasos de 5, 5, 960 y 5 minutos, el elemento central superior tras ordenar es 5. Como el rango es inferior a 28 días, el hueco de 960 se reduce a 5 y las cinco muestras quedan equidistantes. Un hueco de 15 minutos se conservaría porque la comparación es estricta. El algoritmo tampoco puede distinguir un mercado cerrado de una interrupción de datos de la misma duración.
+
+## Rendimiento en Android
+
+Al marcar un hábito, muchas vistas dependían del contador global `backend.revision`. Tras la precarga, hasta las páginas ocultas volvían a calcular sus datos. Para entender dónde se iba el tiempo separé el trabajo del hilo de interfaz del tiempo hasta ver el siguiente fotograma.
+
+Estas son **mediciones históricas del 23 de noviembre de 2026**. El informe de Journey compara dos versiones en el mismo teléfono, con Qt 6.12.1 y los mismos datos. Se alternaron cuatro bloques de pruebas, dos por versión, con cinco arranques en frío y dos pasadas de `JOURNEY_BENCH` por bloque.
+
+<Bench lang="es" />
+
+Marcar un hábito pasó de **147 a 58 ms** hasta el siguiente fotograma. A 60 Hz cada fotograma dispone de unos 16,7 ms. La mejora se nota, pero incluso 58 ms abarcan más de tres intervalos de pantalla. Y la sincronización periódica fue más lenta en esa prueba, de 8 a 12 ms. El informe dejó abierta la causa.
+
+### Qué trabajo puede esperar
+
+La página visible se actualiza primero. En `Main.qml`, un temporizador espera 400 ms tras el último cambio. Otro comprueba cada 120 ms si hay páginas pendientes y da prioridad a la más cercana. Si estoy arrastrando, desplazándome o terminando una transición, el trabajo espera. La contrapartida es que abrir muy pronto una página que aún no se ha precargado puede costar unos milisegundos más.
+
+Dentro de una misma vista aparece un problema parecido. Al reconstruir una lista de compras a partir de un array nuevo, `Repeater` podía recrear todas las filas. `KeyedList.qml` mantiene un `ListModel` con claves estables. Si la lista pasa de `[A, B, C]` a `[C, A, B]`, mueve C al principio y conserva los componentes de A y B, incluido su estado.
+
+### Invalidar un gráfico sin repintarlo
+
+En una sesión posterior de perfilado de la versión 0.66.0, el informe del 27 de noviembre registró tandas de actualización de 50 a 85 ms y unos 24 ms en `LineChart.onPaint` para un gráfico fuera de pantalla. Es una sesión distinta de la comparativa anterior. En 0.66.1 se introdujeron dos estados independientes, visibilidad y necesidad de repintado. El núcleo sigue en `LineChart.qml`.
+
+```js
+function redraw() { dirty = true; if (active && canvas) canvas.requestPaint() }
+onActiveChanged: if (active && dirty) canvas.requestPaint()
+```
+
+Diez actualizaciones mientras el gráfico está oculto dejan el mismo `dirty = true`. Al volver a activarse, el gráfico solicita un repintado con los últimos datos. `onPaint` limpia la marca. Se evita dibujar estados intermedios que nadie verá, aunque todavía puede haber trabajo de cálculo antes de llegar al lienzo. Para aislarlo mediría por separado la evaluación de expresiones QML, el tiempo de pintura y la presentación del fotograma.
+
+## Qué cubren las pruebas
+
+Con Qt Test puedo reproducir estos casos en carpetas temporales sin usar mis datos personales. Además del fallo de Android, hay cuatro casos que explican bien las garantías de la aplicación.
+
+| Escenario | Resultado que comprueba la prueba |
+| --- | --- |
+| Dos notas con la misma fecha de edición | Invertir el orden de llegada da el mismo resultado. Volver a fusionarlo no cambia nada. |
+| Una edición remota sustituye a la local | Deshacer queda desactivado para evitar sobrescribir el cambio remoto. |
+| El importador escribe mientras la ventana sigue abierta | Tras guardar y volver a abrir siguen las tres notas, incluida la importada. |
+| Un hábito exige dos días por semana | Dos semanas completas siguen contando al empezar la tercera. La racha sube a tres al alcanzar el objetivo. |
+
+## Journey en imágenes
+
+<Gallery lang="es" />

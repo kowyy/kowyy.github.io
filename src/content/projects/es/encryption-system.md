@@ -9,8 +9,6 @@ repo: "https://github.com/kowyy/cripto_practica_25_26"
 ---
 
 
-[Repositorio](https://github.com/kowyy/cripto_practica_25_26)
-
 ## Resumen
 
 Este proyecto implementa un sistema de gestión de calificaciones académicas que protege las notas mediante cifrado y firmas digitales.

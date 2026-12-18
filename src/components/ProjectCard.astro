@@ -19,6 +19,7 @@ const d = entry.data;
   data-search={[d.title, d.description, d.area, ...d.stack, ...d.tags].join(" ").toLowerCase()}
 >
   <div class="top">
+    {d.cover && <img src={d.cover} width="36" height="36" alt="" />}
     <span class="area">{d.area}</span>
     {d.status !== "terminado" && <span class:list={["status", d.status.replace(" ", "-")]}>{tr.status[d.status]}</span>}
     {d.draft && <span class="status draft">{tr.draft}</span>}

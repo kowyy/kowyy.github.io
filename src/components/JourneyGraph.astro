@@ -1,0 +1,49 @@
+---
+import type { Lang } from "../i18n";
+interface Props { lang: Lang }
+const es = Astro.props.lang === "es";
+const branches = [
+  { title: es ? "Marcar un hábito" : "Check off a habit", views: ["HabitRow.qml", "HabitCard.qml"],
+    method: "toggleHabit", file: "backend_habits.cpp", args: es ? "hábito y fecha" : "habit and date", collection: "checks" },
+  { title: es ? "Crear una tarea" : "Create a task", views: ["TodayPage.qml", "TasksPage.qml"],
+    method: "addTask", file: "backend_tasks.cpp", args: es ? "título y fecha" : "title and due date", collection: "tasks" },
+];
+---
+<figure aria-label={es ? "De las vistas QML al archivo de datos" : "From QML views to the data file"}>
+  <div class="branches">
+    {branches.map(b => (
+      <div class="branch">
+        <strong>{b.title}</strong>
+        <div class="node">{b.views.map(view => <span>{view}</span>)}</div>
+        <div class="edge">{b.args}</div>
+        <div class="node"><small>{b.file}</small><b>Backend</b><span>{b.method}()</span></div>
+        <div class="write">put("{b.collection}")</div>
+      </div>
+    ))}
+  </div>
+  <div class="join" aria-hidden="true"></div>
+  <div class="node shared"><b>Store</b><span>store.cpp</span></div>
+  <div class="edge">Store::save()</div>
+  <div class="node shared"><b>QSaveFile</b><span>{es ? "Archivo JSON" : "JSON file"}</span></div>
+  <figcaption>{es ? "Las flechas siguen una escritura. Al desmarcar el hábito, Backend llama a remove() en lugar de put()." : "The arrows trace a write. Unchecking the habit calls remove() instead of put()."}</figcaption>
+</figure>
+<style>
+  figure { margin:1.5rem 0; padding:1.1rem .5rem; border:1px solid var(--line); border-radius:12px;
+    background:radial-gradient(var(--line) .75px, transparent .9px) center / 15px 15px,var(--surface);
+    text-align:center; font-size:.9rem; line-height:1.4; container-type:inline-size }
+  .branches { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .branch { --tone:var(--accent-2); display:grid; grid-template-rows:auto auto auto auto auto; grid-row:span 5; grid-template-rows:subgrid }
+  .branch + .branch { --tone:var(--accent-3) }
+  strong { color:var(--tone); margin-bottom:.65rem; align-self:center }
+  .node,.write { font:clamp(.65rem,3.8cqi,.86rem)/1.55 var(--font-mono) }
+  .node { display:grid; align-content:center; width:94%; max-width:15rem; margin-inline:auto; background:var(--bg); padding:.55rem .1rem;
+    border:1px solid var(--tone,var(--accent)); border-radius:8px }
+  .node b { color:var(--tone,var(--accent)); font-size:1.12em }
+  small { font-size:.9em; color:var(--muted) }
+  .edge,.write { color:var(--muted); font-size:clamp(.68rem,3.6cqi,.82rem); margin:auto }
+  .edge::before,.write::before,.write::after,.edge::after,.join::after { content:""; display:block; margin:auto; width:2px; height:12px; background:var(--muted) }
+  .edge::after,.join::after { height:18px; width:12px; clip-path:polygon(42% 0,58% 0,58% 57%,100% 57%,50% 100%,0 57%,42% 57%) }
+  .join { margin:auto; width:50%; border-top:2px solid var(--muted) }
+  .shared { width:48% }
+  figcaption { margin:1rem auto 0; max-width:55ch; color:var(--muted); font-size:.86rem }
+</style>

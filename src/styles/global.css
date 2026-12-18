@@ -205,19 +205,16 @@ button.chip[aria-pressed="true"] {
 .prose pre code {
   background: none;
 }
-.astro-code,
-.astro-code span {
+/* Shiki escribe el color claro en línea y el oscuro en --shiki-dark. */
+:root[data-theme="dark"] .astro-code,
+:root[data-theme="dark"] .astro-code span {
   color: var(--shiki-dark) !important;
 }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .astro-code,
-  :root:not([data-theme="dark"]) .astro-code span {
-    color: var(--shiki-light) !important;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .astro-code,
+  :root:not([data-theme]) .astro-code span {
+    color: var(--shiki-dark) !important;
   }
-}
-:root[data-theme="light"] .astro-code,
-:root[data-theme="light"] .astro-code span {
-  color: var(--shiki-light) !important;
 }
 .prose table {
   width: 100%;

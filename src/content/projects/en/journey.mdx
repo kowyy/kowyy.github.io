@@ -1,0 +1,476 @@
+---
+title: Journey
+description: I built Journey to keep my calendar, tasks, habits, notes and finances in one place.
+date: 2026-12-18
+area: Apps
+stack: ["C++", "Qt 6", "QML", "Syncthing"]
+tags: [Qt Test, JSON, C++17, productivity, calendar, finance, Android, Linux, Windows]
+status: en curso
+featured: true
+cover: /img/journey/icon.svg
+---
+
+import Gallery from "../../../components/Journey.astro";
+import Graph from "../../../components/JourneyGraph.astro";
+import Lanes from "../../../components/JourneyLanes.astro";
+import Replay from "../../../components/JourneyReplay.astro";
+import Sync from "../../../components/JourneySync.astro";
+import Bench from "../../../components/JourneyBench.astro";
+import Merge from "../../../components/JourneyMerge.astro";
+
+## Why I built Journey
+
+Planning an afternoon meant opening three apps. I’d check one for my class schedule, another for assignments and a third to see how often I’d made it to the gym that week. I wanted one place to organise all of that, whether I was at my desk or on my phone.
+
+In Journey I can check the week in **Calendar**, find a gap in **Planner** and set it aside for a workout. When I open **Today**, that block sits next to my tasks and habits. If my plans change, I can move the workout without counting it as done.
+
+I also wanted a place for things without deadlines. I keep notes, shopping lists and a backlog of books, games and shows in Journey. At the end of the month I can review my spending and investments there too.
+
+## Application architecture
+
+Journey uses **C++17 and QML with Qt 6**. Following a tap through the app is a useful way to see how the code fits together. The excerpts come from version `0.197.0`.
+
+| Component | Responsibility |
+| --- | --- |
+| `Main.qml` and the pages | Compose views, handle gestures and load sections. |
+| `Backend` | Expose operations to QML and apply each section’s rules. |
+| `Store` | Identify records, group edits, save data and merge versions. |
+| `Platform` | Handle system differences such as file paths and Android alarms. |
+
+At startup, `main.cpp` registers the objects the interface needs before loading `Main.qml`. This line explains where the name `backend` in the views comes from.
+
+```cpp
+engine.rootContext()->setContextProperty("backend", &backend);
+```
+
+QML sees a single `Backend` object. Its definitions live in files such as `backend_habits.cpp`, `backend_planner.cpp` and `backend_money.cpp`. The Today card and the Habits page can call the same operation even though they present the data differently.
+
+### The QML and C++ boundary
+
+Communication runs in two directions. Tapping a card calls a C++ method. In the other direction, a change to the records increments a revision and emits a signal. This declaration in `backend.h` connects the two halves of the read path.
+
+```cpp
+Q_PROPERTY(int revision READ revision NOTIFY changed)
+```
+
+QML can observe a property read while evaluating an expression. A call to `backend.habits()` alone tells it nothing about which `QHash` keys C++ accessed. Reading the revision adds an observable dependency. Here’s a simplified version for an always-visible view.
+
+```js
+readonly property var rows: {
+    const revision = backend.revision
+    return backend.habits()
+}
+```
+
+The local variable looks unused, yet removing that read changes behavior. When `changed()` fires, the expression can run again. The cost is granularity. A single backend revision can wake up an investment chart when I check a habit. Later sections show how pages control when they accept a revision.
+
+The data crossing that boundary matters too. The C++ store works with `QJsonObject`. Many backend queries return a `QVariantList` of maps prepared for display. For example, each occurrence of a calendar series includes the displayed date and the state calculated for that day. The object consumed by QML can carry more information than the persisted record.
+
+### From tap to check-in
+
+On desktop, `HabitRow.qml` lays out days in a row. On mobile, `HabitCard.qml` groups them in a card. Tapping a day passes two values to C++ through a method declared with `Q_INVOKABLE`.
+
+```js
+onTapped: backend.toggleHabit(card.habit.id, day.iso)
+```
+
+In `backend_habits.cpp`, the combination of those two values identifies the check-in.
+
+```cpp
+void Backend::toggleHabit(const QString &id, const QString &date) {
+    if (m_store.get("habits", id).isEmpty() || !dateOf(date).isValid())
+        return;
+    const QString checkId = id + "_" + date;
+    BackendTransaction transaction(this);
+    if (!m_store.get("checks", checkId).isEmpty())
+        m_store.remove("checks", checkId);
+    else
+        m_store.put("checks", QJsonObject{{"id", checkId}, {"habit", id}, {"date", date}});
+}
+```
+
+For a habit with the example ID `gym`, the check-in on December 18 has the key `gym_2026-12-18`. Checking that day on two offline devices produces the same key. On sync there are two versions of one check-in. The streak counts that day once.
+
+### When data reaches disk
+
+The line `BackendTransaction transaction(this)` uses the lifetime of a local C++ object. Its constructor opens a group of changes with `begin()`. When the object goes out of scope, its destructor closes the group with `end()` and calls `commit()`. An action affecting several rows can be undone in one step.
+
+This is where desktop and Android diverge. Here’s the method in `backend.cpp`.
+
+```cpp
+void Backend::commit() {
+    if (Platform::isAndroid) {
+        m_savePending = true;
+        m_saveDelay.start();
+    } else {
+        saveNow();
+    }
+    ++m_revision;
+    emit changed();
+}
+```
+
+On desktop, `saveNow()` writes before notifying the interface. On Android, each change restarts a **400 ms** timer. If I check three habits in quick succession, QML can show each tap while the three writes collapse into one. Before syncing, going into the background or quitting, `flushSave()` writes any pending changes.
+
+The cost here is specific. `Store::save` serializes every collection on the device. First it incorporates changes that another process, such as the importer, may have written to the same file. Then it writes JSON through `QSaveFile`, which prepares a temporary file and replaces the destination on commit.
+
+### How the classes fit together
+
+I can create a task from Today or Tasks. Both views call the same C++ function. The desktop and mobile habit views do something similar. The graph follows both operations down to the file they share.
+
+<Graph lang="en" />
+
+## Inside Store
+
+### Three indexes, three questions
+
+The container declarations in `store.h` summarize the read model.
+
+```cpp
+QHash<QString, QHash<QString, QJsonObject>> m_records;
+mutable QHash<QString, QList<QJsonObject>> m_live;
+mutable QHash<QString, QByteArray> m_seen;
+```
+
+- **Which version do I have for this key?** `m_records[collection][id]` retains deletions too. With bounded key lengths, point lookup has expected constant cost in the record count. `get` hides tombstones from callers.
+- **Which rows should I show, and in what order?** `m_live` holds one list per collection. The first call to `all` scans N records, drops deleted ones and sorts V live rows by `(createdAt, id)`. That costs `O(N + V log V)`. A write invalidates the entire list for that collection.
+- **Have I processed these contents?** `m_seen` associates each path with its last accepted fingerprint. Editing one note invalidates one in-memory list. Receiving a file requires checking its bytes. The two caches invalidate at different granularities.
+
+Presentation order and conflict resolution are independent. `put` preserves an existing record’s creation time and updates its modification time. Editing a note three times changes which version wins without moving it around in the base list.
+
+### The danger of returning a reference
+
+The signature of `all` returns `QList<QJsonObject>` by value. An earlier version returned a reference to the cache entry. Deleting a task with subtasks exposed the problem. The first deletion invalidated the list the loop was still traversing. A comment in `store.h` documents the use-after-free in version 0.65.2.
+
+The current contract supports this pattern. The collection and field names here are illustrative.
+
+```cpp
+const auto snapshot = store.all("tasks");
+for (const auto &row : snapshot) {
+    if (row.value("parent").toString() == parentId)
+        store.remove("tasks", row.value("id").toString());
+}
+```
+
+The `QList` copy shares storage until modified. Removing the entry from `m_live` leaves the local variable holding the data alive. The `const` also keeps iteration from requesting mutable iterators. The loop sees a snapshot. Rows inserted during the loop only appear in a later query.
+
+### What a transaction guarantees
+
+The `m_depth` counter allows nested groups. `note` saves the previous image the **first** time an action touches each collection and ID pair. Suppose an action changes a note from A to B, opens an inner group, writes C and closes both scopes.
+
+| Operation | Text | Saved image |
+| --- | --- | --- |
+| First `put` | B | A |
+| Nested `put` | C | A |
+| Outer `end` | C | One step back to A |
+| `undo` | A | C becomes available for redo |
+| `redo` | C | A returns to undo history |
+
+`Store::apply` builds the inverse step as it restores rows. The restored version receives a fresh `updatedAt`. Otherwise C would beat the restored A on the next sync. Undoing a creation produces a tombstone for the same reason.
+
+The history holds 100 undo groups. This counts actions, and a single action can touch thousands of rows. There is also no cross-process isolation. `BackendTransaction` groups history and triggers a save on scope exit. If the disk write fails, `saveNow` emits `failed` and the mutation remains in memory. Atomic file replacement protects the previous contents without rolling back RAM.
+
+## Sync without a server
+
+I can log an expense on my phone while offline and keep writing a note on my laptop. Each device writes to its own `data.<device>.json`. Syncthing copies the files between devices and Journey decides which version of each record to keep.
+
+Make a change on each device, then press the arrows. You can also connect the devices before editing.
+
+<Sync lang="en" />
+
+### Parallel parsing and application order
+
+The backend listens for file and directory changes through `QFileSystemWatcher`. Each event restarts a 400 ms timer. A second timer polls the directory every 60 seconds, and the app also syncs when it returns to the foreground. Android’s write timer and the folder read timer are independent despite sharing an interval.
+
+`Store::refresh` enumerates files by name, reads them and fingerprints their contents. For each change it launches a JSON parse task with `std::launch::async`. Each task captures its bytes by value. Finally it collects the futures in enumeration order.
+
+```cpp
+bool changed = false;
+for (auto &file : pending)
+    changed |= mergeDocument(file.path, file.signature, file.document.get());
+return changed;
+```
+
+The `|=` operator matters. Replacing it with `changed = changed || mergeDocument(...)` would short-circuit the remaining documents as soon as the first contributed an update. The boolean result would still look correct even with missing records.
+
+Workers build documents. Only the thread collecting futures calls `mergeDocument` and mutates indexes. This avoids concurrent writes to `m_records` during that phase. It also means `get()` can block the caller if the first file is still being parsed. With F changed files, the loop launches F tasks without its own concurrency cap.
+
+If a document is truncated and parsing fails to produce an object, `mergeDocument` returns before recording the fingerprint. A later scan will retry it. A valid JSON object with missing fields can still pass this check. Syntax validation and complete schema validation offer different guarantees.
+
+### When both devices edit the same note
+
+The unit of merging is **the entire record**. For a given collection and ID, the highest `updatedAt` wins. If I edit a note’s title on my laptop and its body on my phone without syncing in between, I can lose one edit. That’s the cost of resolving conflicts with a single timestamp per record.
+
+Clocks add a wrinkle. If my phone sends a version dated in the future and I correct it, my edit needs to sort after the version I just read. Here’s how `Store::stampAfter` calculates the next value.
+
+```cpp
+qint64 Store::stampAfter(const QJsonObject &before) { return qMax(now(), stampOf(before) + 1); }
+```
+
+If two devices write in the same millisecond, `Store::merge` compares the compact JSON bytes. Arrival order no longer matters. In this example, the numbers are illustrative timestamps in milliseconds and A and B stand for different note contents.
+
+<Merge lang="en" />
+
+### Why it converges and where the argument stops
+
+For a fixed key and normalized records, define `K(r) = (updatedAt, compactBytes)`. Comparison is lexicographic. Timestamps come first and only distinct contenders with a tied timestamp need serialization. This is the filter in `Store::merge`.
+
+```cpp
+if (!mine.isEmpty()) {
+    if (stampOf(incoming) < stampOf(mine))
+        return false;
+    // The same instant on two devices: the same record has to win on both.
+    if (stampOf(incoming) == stampOf(mine) && (incoming == mine || bytesOf(incoming) <= bytesOf(mine)))
+        return false;
+}
+```
+
+Given the same data representation at both ends, keeping the maximum behaves like a **last-writer-wins register**. An absent key can be treated as the bottom element. Three testable properties follow.
+
+| Property | Consequence |
+| --- | --- |
+| Idempotence · `max(a,a) = a` | Redelivery creates no extra row. |
+| Commutativity · `max(a,b) = max(b,a)` | Delivery order can be reversed. |
+| Associativity · `max(max(a,b),c) = max(a,max(b,c))` | Two machines can merge before receiving a third. |
+
+Once writes stop and all replicas eventually receive the same versions, their per-key maxima agree. This claim assumes normalized records and compatible serialization. When migrating old records without `createdAt` or `seq`, for instance, `normalized` can assign a local counter. Undo history is also local.
+
+There’s a subtler limit. Start with a series whose `doneOn = []`. The laptop adds Monday and the phone adds Tuesday while disconnected. These are two versions of the **same event**, so only one day may survive. Two habit check-ins on different dates survive because their keys differ. Key design determines which edits can coexist.
+
+Giving each calendar exception a separate record per day would let both edits survive. It would also require rules for orphaned exceptions after deleting or shortening a series. That’s a possible design change beyond the guarantees of this release.
+
+### Deleting and undoing
+
+If deleting a note erased all evidence of it, a laptop that had been off for a week could bring it back. That’s why `Store::remove` retains the ID, both timestamps and `deleted: true`. The deletion marker travels with the files and participates in the same comparison as an edit.
+
+Undo creates the opposite problem. If a winning version arrives for a record in the history, Journey clears the undo and redo stacks. This conservative choice also discards unrelated undo steps, but Ctrl+Z can no longer restore an old version over the one that just arrived.
+
+## A bug that survived synchronization
+
+On Android, Syncthing could restore a file’s previous modification time. Replacing `aaaa` with `bbbb` in a note kept the file size identical too. The bytes had changed, yet the computer still showed the old note.
+
+The fix lives in `signatureOf` in `store.cpp`. Journey compares a fingerprint of the contents to decide whether to parse the JSON again. MD5 here only detects incidental changes. It provides no file authentication or data protection.
+
+```cpp
+QByteArray signatureOf(const QByteArray &bytes) {
+    return QCryptographicHash::hash(bytes, QCryptographicHash::Md5);
+}
+```
+
+The regression test `aChangeOfTheSameSizeAndTimeIsStillRead` creates two stores in a temporary directory. One writes the note, the other reads it. The test changes the text, checks that the size is unchanged and manually restores the old modification time. These are the final checks in `tests/journey_tests.cpp`.
+
+```cpp
+QVERIFY(pc.refresh());
+QCOMPARE(pc.get("notes", "n1").value("text").toString(), QString("bbbb"));
+// Read again unchanged, it is nothing new.
+QVERIFY(!pc.refresh());
+```
+
+The last assertion matters as much as the first. A reader that reported changes on every poll would also find `bbbb`, but it would keep triggering unnecessary UI work.
+
+## An experiment against the real store
+
+### Thirty delivery orders
+
+I wrote a separate program that links Journey’s own `store.cpp` to test the reasoning above. It uses synthetic data and temporary directories. The first part works in memory with one key and three versions.
+
+| Text | `createdAt` | `updatedAt` | What it tests |
+| --- | --- | --- | --- |
+| A | 1 | 10 | Timestamp tied with B |
+| B | 1 | 10 | Byte ordering breaks the tie |
+| C | 1 | 9 | A higher letter with an older timestamp |
+
+The program walks all six permutations with `std::next_permutation`. B wins every time. It then adds a fourth version, a tombstone dated 11, and tries all 24 orders. Each run checks the entire winning object, checks deletion state and replays every version. All **30 sequences** passed, including the checks that a second delivery leaves state unchanged.
+
+This is exhaustive for these two small sets. It doesn’t cover migrations, disk failures or edits that continue to arrive during the test.
+
+### The cost of saving one change
+
+The second part varies one parameter, the number of notes. Each note has a decimal ID and 64 text characters. There’s one file per experiment. Readers reuse the writer’s device ID because `load` saves a local copy when it sees a new device. A different ID would mix reading time with that initial write.
+
+**Local measurements in milliseconds** on an Intel Core i7-11370H with GCC 16.2.1, `-O2` and Qt 6.12.1. The temporary file already exists when measurement starts. Each cell reports the median of 11 batch averages after one warm-up run.
+
+| Notes | Bytes | Unchanged `refresh` | Fresh `load` | `save` |
+| --- | --- | --- | --- | --- |
+| 100 | 13,851 | 0.037 | 0.208 | 0.301 |
+| 1,000 | 138,951 | 0.162 | 1.621 | 3.620 |
+| 10,000 | 1,398,951 | 1.494 | 15.166 | 50.715 |
+
+Each `refresh` batch runs ten times. Each `load` sample constructs and destroys a store and verifies one key. Each `save` sample writes once, even when nothing changed. A warm-cache `all` control runs a thousand queries per batch and checks the size. It took 45 to 50 nanoseconds per call. That figure excludes traversing the ten thousand rows.
+
+The `refresh` column explains why a quiet directory still takes work. For B readable bytes the program must read and fingerprint B bytes. The cache skips parsing. Saving adds per-collection sorting, serialization and file replacement. At 10,000 notes a rewrite took about 34 times as long as an unchanged scan.
+
+This measures local work with warm caches. It says nothing about Syncthing transfer time, cold starts, Android storage or frame latency. To compare a different design I’d vary file count, text size and the proportion of tombstones independently.
+
+[Download the C++ probe](/code/journey/store_probe.cpp). Building it requires Journey 0.197.0’s `store.h` and `store.cpp` along with Qt Core. Run these commands from the root of a local checkout with the downloaded probe.
+
+```bash
+g++ -O2 -std=c++17 -Isrc store_probe.cpp src/store.cpp $(pkg-config --cflags --libs Qt6Core) -o store_probe
+./store_probe
+```
+
+## The calendar as a query engine
+
+### Importing without duplicates
+
+The importer in `backend_calendar.cpp` first unfolds lines. A space or tab at the beginning continues the previous line. To locate a property value it looks for the first colon outside quotes. While scanning nested components it tracks depth so that fields from an embedded alarm cannot replace event fields.
+
+An all-day event illustrates the whole transformation. This is a synthetic input fragment.
+
+```text
+BEGIN:VEVENT
+UID:trip-42
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20261221
+SUMMARY:Trip
+END:VEVENT
+```
+
+The end of this interval is exclusive. The trip is over on the 21st. Journey represents the 18th, 19th and 20th as one record with `repeat = daily` and `until = 2026-12-20`, an inclusive boundary. A single day needs no series.
+
+Identity comes from `UID` and `RECURRENCE-ID`. `stableId` hashes the two values separated by a vertical bar with SHA-1 and keeps the first 16 hexadecimal digits with an `ics_` prefix. That gives a 64-bit identifier with a possibility of collisions. If the UID is absent, the fallback concatenates the start value and title.
+
+Reimporting skips keys already present or deleted. That avoids duplicates and respects local deletions. It also means changing the title at the source and reimporting with the same UID won’t update the local copy. A moved occurrence carries its own `RECURRENCE-ID`. A first pass collects those dates for exclusion from the original series even if the exception appears earlier in the file.
+
+### Expanding just the visible window
+
+`eventsBetween` receives a closed interval. One-off events need only ISO date comparisons. For a series, it visits each requested day and asks `occursOn` whether to show it. First it checks the start, the `until` boundary and `skip` exclusions. Here are some of the remaining rules.
+
+```cpp
+if (repeat == "weekdays")
+    return day.dayOfWeek() <= 5;
+if (repeat == "weekly")
+    return first.daysTo(day) % 7 == 0;
+if (repeat == "monthly")
+    return day.day() == first.day();
+if (repeat == "yearly")
+    return day.day() == first.day() && day.month() == first.month();
+return day == first;
+```
+
+A monthly series starting January 31 produces no occurrence on the last day of February. February has no 31st. A yearly February 29 event behaves similarly in non-leap years. That follows directly from comparing calendar components for equality.
+
+Expansion preserves the start in `seriesDate`, replaces `date` in the copy and resolves its state. A planned block whose end has passed can appear complete with `autoDone` without a disk write. Reopening it after its end stores a day-specific exception in `openOn`. A one-off event uses `keepOpen`.
+
+With E live records, R series, D days and K occurrences, a first approximation with short exception lists is `O(E + R·D + K log K)` on a cached list. The last term sorts by date, all-day status, start, end, title and ID. Those tie-breakers keep simultaneous appointments from trading places when the query window grows.
+
+The estimate breaks down for a series with years of exceptions. `skip` is scanned per candidate and `doneOn.contains` searches a list per occurrence. With S exclusions and H completions per series, those two steps can add `O(R·D·S + K·H)`. For long series, building date sets per query would be worth measuring against the extra memory.
+
+### Laying out overlapping intervals
+
+In the desktop month view, `CalendarPage.qml` groups adjacent days with the same ID into weekly runs. It orders runs by start, longest first on ties, then title. Each takes the first lane free on **every** day it covers. A selection being dragged takes priority.
+
+The demo reproduces this assignment for a seven-day row without the grid’s height clipping. Leave D on Thursday and toggle priority. Watch the lane count change.
+
+<Lanes lang="en" />
+
+With no priority override, whenever a run needs a new lane, each existing lane contains a run still active on the new start day. All those runs overlap on that day, so any arrangement needs at least that many lanes. Greedy assignment reaches this bound when processing runs by start time.
+
+Reserve Thursday and Friday for D first. A still fits in lane one and B takes lane two. C starts Wednesday and runs through the weekend. It collides with B on Wednesday and D on Thursday. It now needs a third lane even though no day has more than two events. Dragging breaks the earlier argument’s premise in exchange for keeping the selection on top.
+
+## Reconstructing a portfolio
+
+### A reduction over ordered trades
+
+`backend_invest.cpp` orders trades by date using `std::stable_sort`. Input order survives within each day. This matters when a purchase that day supplies the units needed for a sale. Then `replay` walks the sequence once with three main accumulators, quantity Q, remaining cost C and realized gain R.
+
+A purchase of q units at price p with fee f adds q to Q and `q·p + f` to C. A sale computes the average cost before reducing the quantity. These are the central lines of the sale branch.
+
+```cpp
+if (q > r.quantity + 1e-9)
+    r.ok = false;
+const double avg = r.quantity > 0 ? r.cost / r.quantity : 0, take = std::min(q, r.quantity);
+r.realized += take * (price - avg) - fee;
+r.cost -= take * avg;
+r.quantity -= take;
+r.sold += q * price - fee;
+```
+
+The Qt Test case `tradesAreReplayedAtAverageCost` buys 10 units at €100 and 10 at €200. Average cost is €150. Selling five at €300 removes €750 of cost and realizes a €750 gain. The remaining 15 keep the same average because `(C − q·C/Q) / (Q − q) = C/Q` while the position stays open.
+
+The simulator starts from those two fee-free purchases. The sale settles in euros. The last quote, in dollars, only applies to open units. Try selling all 20 units and then changing the exchange rate.
+
+<Replay lang="en" />
+
+At the initial settings, `15 × 250 × 0.9 = €3,375` of current value compares with €2,250 of remaining cost. The unrealized gain is €1,125. Adding the realized gain gives €1,875. Closing the position removes exposure to both the price and the exchange rate in this example.
+
+There are two distinct tolerances in the code. Before replay, `settleSales` adjusts a sale to the full balance if the difference at its positive sale price is worth less than one cent. Then `replay` detects overselling with a margin of `1e-9` units and zeros tiny residuals. The first rule expresses a monetary threshold and the second handles numerical error in `double`.
+
+### Joining series with different timestamps
+
+`Portfolio::compute` gathers quote timestamps, sorts them and removes duplicates. `heldOn` memoizes whether a position was open by symbol and UTC date. A holding sold months ago will therefore usually contribute no trading hours to the current curve. If filtering empties the vector, the original set of times is restored.
+
+Valuing a lot at time t requires looking up a sorted series that might have no sample exactly at t. `priceAt` uses binary search.
+
+```cpp
+double priceAt(const Portfolio::Series &s, qint64 t) {
+    if (s.t.isEmpty())
+        return std::nan("");
+    const auto it = std::upper_bound(s.t.begin(), s.t.end(), t);
+    const int index = it == s.t.begin() ? 0 : int(it - s.t.begin()) - 1;
+    return s.v[index];
+}
+```
+
+With samples at 10:00 and 10:05, a 10:03 lookup returns the first. Exact matches work because `upper_bound` finds the first strictly later timestamp. There’s an important exception. At 09:59 the function uses the earliest available sample, which lies in the query’s future. This display approximation would be problematic in a historical simulation that strictly required past information.
+
+For T timestamps, the loop uses a stride of `max(1, floor(T/500))`. That targets a drawing density without enforcing a strict cap. At 999 timestamps it visits 999. At 1,000 it visits 500 and the final index is 998. It can miss an endpoint or a short spike. With P visited timestamps, L lots and up to M samples per series, the price lookups cost roughly `O(P·L·log M)`, apart from building the shared axis and resolving currencies.
+
+### Time on the horizontal axis
+
+`ChartMath.js` computes distances between successive timestamps in milliseconds. It compresses large gaps for intraday data. The operation changes only the horizontal position of samples.
+
+```js
+var sorted = steps.slice().sort(function (x, y) { return x - y })
+var median = sorted[Math.floor(sorted.length / 2)]
+var intraday = median > 0 && median < 86400000 && times[n - 1] - times[0] < 28 * 86400000
+var x = [0]
+for (var k = 0; k < steps.length; ++k)
+    x.push(x[k] + (intraday && steps[k] > 3 * median ? median : steps[k]))
+var span = x[n - 1]
+for (var m = 0; m < n; ++m) out.push(span > 0 ? x[m] / span : m / (n - 1))
+```
+
+For steps of 5, 5, 960 and 5 minutes, the upper middle element after sorting is 5. Since the range is under 28 days, the 960-minute gap shrinks to 5 and the five samples end up equally spaced. A 15-minute gap would remain because the comparison is strict. The algorithm also cannot distinguish a market closure from a data outage of the same length.
+
+## Android performance
+
+When I checked off a habit, many views depended on the global `backend.revision` counter. Once preloading finished, even hidden pages recalculated their data. To see where the time went, I separated UI thread work from the time until the next visible frame.
+
+These are **historical measurements from November 23, 2026**. Journey’s report compares two releases on the same phone with Qt 6.12.1 and the same data. The test alternated between versions over four blocks, two per release, with five cold starts and two `JOURNEY_BENCH` runs per block.
+
+<Bench lang="en" />
+
+Checking a habit went from **147 to 58 ms** until the next frame. At 60 Hz each frame has about 16.7 ms. The improvement is noticeable, yet even 58 ms spans more than three refresh intervals. Periodic sync also got slower in this test, from 8 to 12 ms. The report left the cause open.
+
+### Which work can wait
+
+The visible page updates first. In `Main.qml`, one timer waits 400 ms after the last change. Another checks every 120 ms for stale pages and gives priority to the nearest one. While I’m dragging, scrolling or finishing a transition, the work waits. The trade-off is that opening a page before preloading reaches it can take a few extra milliseconds.
+
+A similar problem crops up within a single view. Rebuilding a shopping list from a fresh array could cause `Repeater` to recreate every row. `KeyedList.qml` keeps a `ListModel` with stable keys. When the list changes from `[A, B, C]` to `[C, A, B]`, it moves C to the front and preserves the components for A and B, including their state.
+
+### Invalidating a chart without repainting it
+
+In a later profiling session on version 0.66.0, the November 27 report recorded update batches of 50 to 85 ms and around 24 ms in `LineChart.onPaint` for an offscreen chart. This was a separate run from the earlier comparison. Version 0.66.1 introduced two independent states, visibility and the need for a repaint. The core is still in `LineChart.qml`.
+
+```js
+function redraw() { dirty = true; if (active && canvas) canvas.requestPaint() }
+onActiveChanged: if (active && dirty) canvas.requestPaint()
+```
+
+Ten updates while hidden leave the same `dirty = true`. On reactivation the chart requests a repaint using the latest data. `onPaint` clears the flag. This avoids drawing invisible intermediate states, although computation can still happen before reaching the canvas. To isolate that cost I would time QML expression evaluation, painting and frame presentation separately.
+
+## What the tests cover
+
+Qt Test lets me reproduce these cases in temporary directories without using my personal data. Beyond the Android regression, four cases illustrate what the application guarantees.
+
+| Scenario | Expected result |
+| --- | --- |
+| Two versions of a note share a timestamp | Reversing arrival order produces the same result. Merging it again changes nothing. |
+| A remote edit replaces a local one | Undo becomes unavailable to prevent overwriting the remote edit. |
+| The importer writes while the window is open | After saving and reopening, all three notes are still there, including the imported one. |
+| A habit requires two days a week | Two completed weeks still count at the start of the third. The streak reaches three when the goal is met. |
+
+## Journey in screenshots
+
+<Gallery lang="en" />

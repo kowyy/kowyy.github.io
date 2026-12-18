@@ -69,7 +69,31 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
   const links = new Map(
     [...document.querySelectorAll<HTMLAnchorElement>("[data-toc]")].map((a) => [a.dataset.toc!, a]),
   );
-  if (links.size) {
+  if (document.querySelector("[data-journey]") && links.size) {
+    // Mantén visible la sección activa incluso al saltar varios títulos.
+    const toc = document.querySelector<HTMLElement>(".toc")!;
+    const details = toc.querySelector("details")!;
+    const mobile = matchMedia("(max-width: 960px)");
+    const sections = [...links].map(([id, link]) => ({ heading: document.getElementById(id)!, link }));
+    let active: HTMLAnchorElement | undefined;
+    function followSection() {
+      const current = sections.findLast(({ heading }) => heading.getBoundingClientRect().top <= Math.max(150, innerHeight * 0.22))?.link;
+      if (current === active) return;
+      active?.removeAttribute("aria-current");
+      active = current;
+      if (!active) return;
+      active.setAttribute("aria-current", "location");
+      if (!mobile.matches && details.open) {
+        const y = active.getBoundingClientRect().top - toc.getBoundingClientRect().top;
+        if (y < 0 || y + active.offsetHeight > toc.clientHeight) toc.scrollTop += y - toc.clientHeight / 2;
+      }
+    }
+    details.addEventListener("click", e => {
+      if (mobile.matches && e.target instanceof HTMLAnchorElement) details.open = false;
+    });
+    addEventListener("scroll", followSection, { passive: true });
+    followSection();
+  } else if (links.size) {
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries)
@@ -103,11 +127,18 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
     transform: scaleX(0);
   }
   .article {
+    --intro-gap: 2.5rem;
     padding-top: 2.5rem;
   }
   .article-head {
     max-width: 52rem;
-    margin-bottom: 2.5rem;
+    margin-bottom: var(--intro-gap);
+  }
+  .prose > :global(p + h2:first-of-type) {
+    margin-top: var(--intro-gap);
+  }
+  .article:has([data-journey]) .prose {
+    overflow-wrap: anywhere;
   }
   .kicker {
     color: var(--accent-2);
@@ -183,6 +214,17 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
       border: 1px solid var(--line);
       border-radius: 8px;
       background: var(--surface);
+    }
+    .article:has([data-journey]) .toc {
+      position: sticky;
+      top: 5.5rem;
+      z-index: 4;
+      max-height: 55dvh;
+      overflow-y: auto;
+      padding-block: .45rem;
+    }
+    .article:has([data-journey]) .prose :global(:is(h2,h3)) {
+      scroll-margin-top: 4rem;
     }
     .toc summary {
       margin: 0;

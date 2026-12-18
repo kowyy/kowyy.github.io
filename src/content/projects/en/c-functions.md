@@ -9,8 +9,6 @@ repo: "https://github.com/100525023/ssoo_p1"
 ---
 
 
-[Repository](https://github.com/100525023/ssoo_p1)
-
 ## Overview
 
 This project implements two command-line utilities using only low-level POSIX system calls, with no standard C library functions for I/O or string manipulation. The goal is to interact directly with the kernel, understanding what really happens between a C program and the operating system.

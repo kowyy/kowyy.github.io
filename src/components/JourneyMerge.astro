@@ -1,0 +1,48 @@
+---
+import type { Lang } from "../i18n";
+interface Props { lang: Lang }
+const es = Astro.props.lang === "es";
+const cases = [
+  [es ? "Edición anterior" : "Earlier edit", 4999, "A", es ? "El portátil conserva A porque 5000 es posterior a 4999." : "The laptop keeps A because 5000 is later than 4999."],
+  [es ? "Empate" : "Tie", 5000, "B", es ? "Solo cambia el texto. Al comparar los bytes del JSON compacto, B queda después de A." : "Only the text differs. In compact JSON byte order, B comes after A."],
+  [es ? "Edición posterior" : "Later edit", 5001, "B", es ? "El móvil aporta la versión más reciente. Ambos conservan B." : "The phone has the newer version. Both keep B."],
+  [es ? "Borrado" : "Deletion", 5001, "deleted", es ? "La marca de borrado es más reciente. La nota desaparece de ambas listas." : "The deletion marker is newer. The note disappears from both lists."],
+] as const;
+---
+<journey-merge>
+  <strong class="pixel">{es ? "Dos versiones de la nota n1" : "Two versions of note n1"}</strong>
+  <div class="choices">
+    {cases.map(([label],i) => <button class="chip" aria-pressed={i===1 ? "true" : "false"}>{label}</button>)}
+  </div>
+  {cases.map(([,stamp,winner,reason],i) =>
+    <div class="case" hidden={i!==1}>
+      <div class="nodes">
+        <div>{es ? "Portátil" : "Laptop"}<b>A</b>5000</div>
+        <div>{es ? "Móvil" : "Phone"}<b>{winner==="deleted" ? "deleted" : "B"}</b>{stamp}</div>
+        <div>{es ? "Ambos tras sincronizar" : "Both after syncing"}<b>{winner}</b>{Math.max(stamp,5000)}</div>
+      </div>
+      <div>{reason}</div>
+    </div>)}
+</journey-merge>
+<script>
+  for (const lab of document.querySelectorAll("journey-merge")) {
+    const buttons = lab.querySelectorAll("button");
+    const cases = lab.querySelectorAll<HTMLElement>(".case");
+    buttons.forEach((button,index) => button.onclick = () => {
+      buttons.forEach((b,i) => b.setAttribute("aria-pressed", String(i === index)));
+      cases.forEach((c,i) => c.hidden = i !== index);
+    });
+    lab.setAttribute("aria-live","polite");
+  }
+</script>
+<style>
+  journey-merge { display:block; padding:1rem; border:1px solid var(--line); border-radius:12px; background:var(--surface); font-size:.95rem }
+  .pixel { font-size:1.3rem }
+  .choices { display:flex; flex-wrap:wrap; gap:.5rem; margin:.8rem 0 }
+  .chip { min-height:34px }
+  .nodes { display:grid; grid-template-columns:1fr 1fr; gap:1.8rem 1rem; text-align:center; font-size:.85rem; margin:1rem 0 }
+  .nodes div { position:relative; border:1px solid var(--line); border-radius:8px; padding:.45rem; background:var(--bg) }
+  .nodes div:last-child { grid-column:1/-1; border-color:var(--accent-2) }
+  .nodes div:not(:last-child)::after { content:"↓"; position:absolute; top:100%; left:50%; font-size:1.15rem; color:var(--accent-2) }
+  b { display:block; font:1.15rem/1.6 var(--font-mono); color:var(--accent) }
+</style>

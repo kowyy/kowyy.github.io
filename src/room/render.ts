@@ -699,36 +699,45 @@ function person(s: State) {
   const y = 65 + breathe;
 
   // Piernas escalonadas, con la más alejada en sombra.
-  r(225, 103, 17, 5, P.jeansDark);
-  r(225, 105, 5, 18, P.jeansDark);
-  r(221, 123, 9, 4, P.black);
-  r(223, 122, 7, 2, P.sweaterLight);
-  r(231, 102, 22, 6, P.jeans);
-  r(231, 103, 5, 11, P.jeans);
-  r(232, 113, 5, 10, P.jeans);
-  r(232, 102, 10, 1, P.jeansLight);
-  r(231, 104, 1, 7, P.jeansLight);
-  r(235, 107, 16, 1, P.jeansDark);
-  r(235, 108, 1, 7, P.jeansDark);
-  r(236, 115, 1, 7, P.jeansDark);
-  r(232, 120, 5, 2, P.jeansLight);
-  r(230, 123, 8, 4, P.black);
-  r(227, 125, 5, 2, P.black);
-  r(229, 124, 4, 1, P.greyDark);
-  r(227, 127, 11, 1, P.cream);
+  r(224, 103, 18, 5, P.jeansDark);
+  r(224, 105, 6, 18, P.jeansDark);
+  // El pantalón cubre la caña de las botas.
+  const leather = "#874b31", shade = "#603323", sole = "#321f21";
+  r(223, 123, 7, 3, shade);
+  r(221, 124, 4, 2, shade);
+  r(222, 124, 3, 1, leather);
+  r(221, 126, 9, 1, sole);
+  // Pernera holgada con un pliegue sobre la bota.
+  r(231, 101, 22, 7, P.jeans);
+  r(230, 102, 7, 12, P.jeans);
+  r(231, 113, 7, 10, P.jeans);
+  r(232, 101, 10, 1, P.jeansLight);
+  r(230, 103, 1, 7, P.jeansLight);
+  r(236, 107, 15, 1, P.jeansDark);
+  r(236, 108, 1, 7, P.jeansDark);
+  r(237, 115, 1, 7, P.jeansDark);
+  r(231, 118, 3, 1, P.jeansLight);
+  r(230, 120, 8, 3, P.jeans);
+  r(230, 121, 5, 1, P.jeansLight);
+  r(235, 122, 3, 1, P.jeansDark);
+  r(231, 123, 6, 4, leather);
+  r(229, 124, 4, 3, leather);
+  r(227, 125, 4, 2, leather);
+  r(228, 125, 3, 1, "#bf7950");
+  r(235, 123, 2, 4, shade);
+  r(227, 127, 10, 1, sole);
 
-  // Camisa blanca con cuello doblado y botones.
-  const white = "#fffefa", fabric = "#eef1f7", fold = "#d1d9e7", seam = "#9caac2";
+  // Jersey de cuello redondo con bajo de canalé.
+  const highlight = "#af7955", fabric = "#855337", fold = "#623924", seam = "#442722";
   r(245, y + 15, 5, 4, P.skinDark);
-  r(244, y + 18, 8, 20 - breathe, fabric);
-  r(243, y + 20, 1, 16 - breathe, fold);
-  r(252, y + 21, 1, 16 - breathe, fold);
-  r(244, 102, 9, 1, fold);
-  r(244, y + 18, 7, 1, seam);
-  r(245, y + 17, 6, 1, white);
-  r(244, y + 18, 3, 1, white);
-  px(245, y + 19, white);
-  for (const dy of [21, 25, 34]) px(244, y + dy, seam);
+  r(243, y + 19, 10, 16 - breathe, fabric);
+  r(242, y + 21, 1, 15 - breathe, fold);
+  r(252, y + 21, 1, 15 - breathe, fold);
+  r(244, y + 18, 8, 1, highlight);
+  r(245, y + 18, 5, 1, fold);
+  r(246, y + 19, 3, 1, fold);
+  r(243, 100, 10, 3, fold);
+  for (let x = 244; x < 252; x += 2) r(x, 100, 1, 2, fabric);
   portrait(y + 2, looking, !s.reduced && s.t % 4100 >= 3980);
 
   // El brazo del fondo alterna entre teclear y saludar.
@@ -738,7 +747,7 @@ function person(s: State) {
     r(234, 88, 10, 3, fold);
     r(232, 83, 4, 8, fold);
     r(232, 84, 3, 6, fabric);
-    r(232, 82, 4, 2, white);
+    r(232, 82, 4, 2, highlight);
     r(232 + wave, 78, 4, 4, P.skin);
     r(232 + wave, 77, 3, 2, P.skin);
     r(233 + wave, 76, 2, 2, P.skin);
@@ -746,20 +755,20 @@ function person(s: State) {
   } else {
     r(226, 92, 18, 3, fold);
     r(228, 93, 16, 1, seam);
-    r(226, 92, 2, 3, white);
+    r(226, 92, 2, 3, highlight);
     r(222, 93 + key, 4, 2, P.skinDark);
     px(222, 95 + key, P.skinDark);
   }
   // Manga en primer plano, con el codo apoyado en la mesa.
   r(246, y + 21, 4, 11 - breathe, fold);
-  r(245, y + 21, 4, 10 - breathe, white);
-  r(246, y + 20, 3, 1, white);
+  r(245, y + 21, 4, 10 - breathe, highlight);
+  r(246, y + 20, 3, 1, highlight);
   r(246, y + 23, 3, 8 - breathe, fabric);
-  r(231, 94, 18, 4, fabric);
-  r(232, 94, 14, 1, white);
+  r(231, 93, 18, 5, fabric);
+  r(232, 93, 14, 1, highlight);
   r(231, 97, 17, 1, fold);
   r(232, 94, 1, 4, fold);
-  r(230, 94, 2, 4, white);
+  r(230, 94, 2, 4, fabric);
   px(231, 96, seam);
   r(226, 95 - key, 4, 2, P.skin);
   px(225, 96 - key, P.skin);

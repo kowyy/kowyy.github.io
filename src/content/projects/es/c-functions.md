@@ -9,8 +9,6 @@ repo: "https://github.com/100525023/ssoo_p1"
 ---
 
 
-[Repositorio](https://github.com/100525023/ssoo_p1)
-
 ## Resumen
 
 Este proyecto implementa dos utilidades de línea de comandos usando únicamente llamadas al sistema POSIX de bajo nivel, sin funciones de la biblioteca estándar de C para la E/S ni para la manipulación de cadenas. El objetivo es interactuar directamente con el kernel y entender qué ocurre realmente entre un programa en C y el sistema operativo.
