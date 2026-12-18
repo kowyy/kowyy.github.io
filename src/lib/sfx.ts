@@ -128,11 +128,11 @@ export function installSfx() {
     if (e.detail === 0 && el && !el.closest("[data-sfx]")) pop();
   });
 
-  // <details>: papel al abrir, pop al cerrar
+  // <details>: papel al abrir, pop al cerrar (salvo con data-sfx, p. ej. las preguntas de repaso)
   document.addEventListener("click", (e) => {
     const s = (e.target as Element).closest?.("summary");
     const d = s?.parentElement;
-    if (d instanceof HTMLDetailsElement) (d.open ? pop : paper)();
+    if (d instanceof HTMLDetailsElement && !d.closest("[data-sfx]")) (d.open ? pop : paper)();
   });
 
   // Enlaces: a otra página de la web, papel; dentro de la misma (#), pop.

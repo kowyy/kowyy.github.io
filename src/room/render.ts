@@ -248,7 +248,8 @@ function sky(s: State) {
 
 function windowFrame(s: State) {
   sky(s);
-  // marco
+  // Marco retranqueado y cantos iluminados hacia el cristal.
+  const edge = "#91653f";
   r(22, 20, 68, 4, P.woodDark);
   r(22, 76, 68, 4, P.woodDark);
   r(22, 20, 4, 60, P.woodDark);
@@ -256,11 +257,23 @@ function windowFrame(s: State) {
   r(55, 24, 2, 52, P.woodDark);
   r(26, 49, 60, 2, P.woodDark);
   r(23, 21, 66, 1, P.woodLight);
+  r(24, 23, 64, 1, edge);
+  r(25, 24, 1, 52, edge);
+  r(86, 24, 1, 52, P.woodLight);
+  r(26, 24, 60, 2, "rgba(36,28,52,0.14)");
+  r(55, 24, 1, 52, P.wood);
+  r(26, 49, 60, 1, P.wood);
+  r(25, 76, 62, 1, P.woodLight);
+  r(24, 79, 64, 1, edge);
   // alféizar
   r(18, 80, 76, 4, P.wood);
   r(18, 80, 76, 1, P.woodLight);
+  r(18, 83, 76, 1, edge);
+  r(71, 80, 7, 1, P.woodDark);
   // cactus
   r(70, 72, 6, 8, P.redDark);
+  r(70, 72, 6, 1, P.red);
+  r(71, 73, 1, 6, "#c65c43");
   r(71, 64, 4, 8, P.green);
   r(69, 66, 2, 3, P.green);
   r(75, 67, 2, 3, P.green);
@@ -271,19 +284,31 @@ function windowFrame(s: State) {
   for (const [x, dir] of [[14, 1], [88, -1]] as const) {
     r(x, 16, 10, 66, P.red);
     for (let i = 0; i < 10; i += 3) r(x + i, 16, 1, 66 + (i % 2 ? sway * dir : 0), P.redDark);
+    for (const fold of [1, 4, 7]) r(x + fold, 18, 1, 62, "rgba(255,215,161,0.21)");
     r(x, 80, 10, 2 + Math.max(0, sway * dir), P.red);
   }
   r(10, 14, 92, 3, P.woodDark);
+  r(10, 14, 92, 1, P.woodLight);
+  r(10, 16, 92, 1, edge);
 }
 
 function shelf(s: State, hover: boolean) {
   const x0 = 102, y0 = 36, w = 48, h = 92;
-  r(x0, y0, w, h, P.woodDark);
-  r(x0 + 2, y0 + 2, w - 4, h - 4, "#9a7748");
+  // Costado en sombra, cornisa y zócalo apoyado sobre las tablas.
+  r(x0 + w, y0 + 1, 2, h + 1, "#89613f");
+  r(x0, y0, w, h + 2, P.woodDark);
+  r(x0, y0, 1, h, P.woodLight);
+  r(x0 + 2, y0 + 2, w - 4, h - 4, "#906744");
+  r(x0 - 1, y0, w + 4, 1, P.woodLight);
+  r(x0 - 1, y0 + 1, w + 4, 1, P.wood);
+  r(x0, y0 + h, w, 2, "#91653f");
+  r(x0 + 2, y0 + h, w - 4, 1, "#a77a4b");
   const rand = rng(42);
   const cols = [P.red, P.blue, P.teal, P.yellow, P.green, P.pink, P.cream, P.grey, P.hoodie];
   const rows = [y0 + 4, y0 + 26, y0 + 48, y0 + 70];
   rows.forEach((ry, ri) => {
+    r(x0 + 2, ri === 0 ? ry - 2 : ry, w - 4, ri === 0 ? 4 : 2, "#714c38");
+    r(x0 + 2, ry + 1, 2, 19, "#795439");
     let x = x0 + 3;
     while (x < x0 + w - 6) {
       const bw = 3 + ((rand() * 3) | 0);
@@ -301,10 +326,13 @@ function shelf(s: State, hover: boolean) {
       }
       const lift = hover && !s.reduced && (ri * 7 + x) % 5 === 0 ? Math.round(Math.sin(s.t / 160 + x) + 1) : 0;
       r(x, ry + 20 - bh - lift, bw, bh, col);
+      r(x + bw - 1, ry + 20 - bh - lift, 1, bh, "rgba(49,26,38,0.22)");
+      r(x, ry + 20 - bh - lift, 1, bh, "rgba(255,235,180,0.17)");
       r(x, ry + 22 - bh - lift, bw, 1, "rgba(0,0,0,0.25)");
       r(x, ry + 20 - 4 - lift, bw, 1, "rgba(255,255,255,0.25)");
       x += bw;
     }
+    r(x0 + 2, ry + 19, w - 4, 1, "rgba(54,27,34,0.22)");
     r(x0 + 2, ry + 20, w - 4, 2, P.wood);
     r(x0 + 2, ry + 20, w - 4, 1, P.woodLight);
   });
@@ -448,11 +476,25 @@ function door(s: State, hover: boolean) {
   const x0 = 280, y0 = 46, w = 32, h = 82;
   r(x0 - 2, y0 - 2, w + 4, h + 2, P.woodDark);
   r(x0, y0, w, h, P.wood);
-  r(x0 + 4, y0 + 4, w - 8, 30, P.woodDark);
-  r(x0 + 5, y0 + 5, w - 10, 28, P.wood);
-  r(x0 + 4, y0 + 40, w - 8, 38, P.woodDark);
-  r(x0 + 5, y0 + 41, w - 10, 36, P.wood);
-  r(x0 + 4, y0 + 52, 3, 3, P.yellow);
+  // Moldura fina y junta entre el marco y la hoja.
+  r(x0 - 2, y0 - 2, w + 4, 1, P.woodLight);
+  r(x0 - 2, y0 - 1, 1, h + 1, P.wood);
+  r(x0, y0, w, 1, "#a17b48");
+  r(x0, y0 + 1, 1, h - 1, "#a17b48");
+  r(x0 + w - 1, y0 + 1, 1, h - 1, P.woodLight);
+  r(x0, y0 + h - 1, w, 1, "#91653f");
+
+  // Paneles poco hundidos, con un bisel de un píxel.
+  for (const [top, height] of [[y0 + 4, 30], [y0 + 40, 38]]) {
+    r(x0 + 4, top, w - 8, height, P.woodDark);
+    r(x0 + 5, top + 1, w - 10, height - 2, "#d1ad72");
+    r(x0 + 5, top + height - 1, w - 9, 1, P.woodLight);
+    r(x0 + w - 5, top + 1, 1, height - 2, P.woodLight);
+  }
+  // Pomo de latón.
+  r(x0 + 3, y0 + 52, 4, 4, "#a17b48");
+  r(x0 + 3, y0 + 52, 3, 3, P.yellow);
+  px(x0 + 3, y0 + 52, "#fff0ba");
   envelope(s, x0 + 9, y0 + 14, hover);
   // luz bajo la puerta por la noche
   if (s.phase !== "day") r(x0, y0 + h - 1, w, 1, P.lampLight);
@@ -568,16 +610,42 @@ function deskShadows() {
 }
 
 function desk(s: State) {
-  // mesa
-  r(172, 98, 102, 4, P.woodLight);
-  r(172, 101, 102, 2, P.woodDark);
-  r(174, 103, 4, 25, P.woodDark);
-  r(268, 103, 4, 25, P.woodDark);
-  r(180, 103, 22, 22, P.wood);
-  r(182, 106, 18, 7, P.woodDark);
-  r(182, 115, 18, 7, P.woodDark);
-  r(190, 109, 2, 1, P.yellow);
-  r(190, 118, 2, 1, P.yellow);
+  const side = "#91653f", recess = "#795439";
+  // Tablero con canto biselado y sombra de los objetos sobre la madera.
+  r(172, 98, 102, 3, P.woodLight);
+  r(172, 100, 102, 2, P.wood);
+  r(172, 102, 102, 1, side);
+  r(172, 100, 1, 2, P.woodLight);
+  r(272, 100, 2, 2, P.woodDark);
+  const shadow = s.phase === "day" ? "rgba(91,48,34,0.28)" : "rgba(91,48,34,0.18)";
+  r(175, 98, 11, 1, shadow);
+  r(187, 98, 7, 1, shadow);
+  r(207, 98, 26, 1, shadow);
+  r(236, 98, 4, 1, shadow);
+
+  // Patas con la cara izquierda iluminada y el extremo superior en sombra.
+  for (const x of [174, 268]) {
+    r(x, 103, 4, 25, P.woodDark);
+    r(x, 105, 1, 22, P.wood);
+    r(x + 3, 103, 1, 25, side);
+    r(x, 103, 4, 2, side);
+    r(x, 127, 4, 1, side);
+  }
+
+  // Cajonera suspendida con lateral oscuro y tiradores de latón.
+  r(180, 103, 24, 22, side);
+  r(180, 103, 22, 21, P.wood);
+  r(180, 104, 1, 20, P.woodLight);
+  r(180, 103, 24, 2, "rgba(56,30,37,0.24)");
+  for (const y of [106, 115]) {
+    r(182, y, 18, 8, recess);
+    r(182, y, 17, 7, P.woodDark);
+    r(182, y, 17, 1, P.woodLight);
+    r(182, y + 1, 1, 6, P.wood);
+    r(189, y + 4, 4, 1, side);
+    r(189, y + 3, 4, 1, P.yellow);
+    px(189, y + 3, "#fff0ba");
+  }
 }
 
 function lamp(s: State) {
@@ -800,13 +868,32 @@ function person(s: State) {
 }
 
 function plant(s: State) {
-  r(154, 114, 14, 14, P.redDark);
-  r(153, 114, 16, 3, P.red);
+  // Terracota con base estrecha, borde saliente y luz desde la ventana.
+  const clay = "#bd503d", shade = "#803238";
+  r(154, 120, 14, 7, P.redDark);
+  r(155, 127, 12, 5, P.redDark);
+  r(155, 121, 8, 6, clay);
+  r(156, 127, 7, 4, clay);
+  r(155, 122, 2, 5, "#dc704e");
+  r(156, 127, 1, 3, "#dc704e");
+  r(166, 121, 2, 6, shade);
+  r(165, 127, 2, 5, shade);
+  r(155, 131, 12, 1, shade);
+  r(154, 120, 14, 1, shade);
+  r(153, 117, 16, 3, P.red);
+  r(153, 117, 16, 1, "#f18b60");
+  r(166, 118, 3, 2, P.redDark);
+  r(155, 117, 12, 1, "#673d31");
   const sway = s.reduced ? 0 : Math.round(Math.sin(s.t / 900) * 1.2);
   const leaves = [
     [156, 100, 3, 14], [160, 94, 3, 20], [164, 102, 3, 12], [152, 104, 4, 3], [165, 98, 5, 3], [157, 96, 3, 3],
   ];
-  leaves.forEach(([x, y, w, h], i) => r(x + (i % 2 ? sway : 0), y, w, h, i % 3 ? P.green : P.greenDark));
+  leaves.forEach(([x, y, w, h], i) => {
+    const left = x + (i % 2 ? sway : 0);
+    r(left, y + 3, w, h, i % 3 ? P.green : P.greenDark);
+    r(left, y + 3, 1, h, i % 3 ? "#96c763" : P.green);
+    if (h > 3) r(left + w - 1, y + 5, 1, h - 2, P.greenDark);
+  });
 }
 
 function rug() {
@@ -1012,6 +1099,7 @@ function cat(s: State, a: CatAnim, x: number, y: number, f: Fur, phase: number, 
 // Los dos gatos en la alfombra: el gris detrás (mirando a la derecha), el naranja delante.
 function cats2(s: State) {
   const o = cats.orange, g = cats.grey;
+  for (const { x, y } of [g, o]) r(x + 3, y + 9, 21, 2, "rgba(54,24,39,0.24)");
   const gSleeps = cat(s, s.cat.grey, g.x, g.y, GREY, 550, true);
   const oSleeps = cat(s, s.cat.orange, o.x, o.y, ORANGE, 0, false);
   // zetas sobre la cabeza del que duerma
@@ -1029,23 +1117,70 @@ function cats2(s: State) {
   }
 }
 
-function dust(s: State) {
-  if (s.phase !== "day" || s.reduced || s.rainy) return;
-  // haz de luz de la ventana sobre el suelo
-  c.fillStyle = "rgba(255,240,190,0.10)";
-  c.beginPath();
-  c.moveTo(26, 80);
-  c.lineTo(86, 80);
-  c.lineTo(150, 172);
-  c.lineTo(56, 172);
-  c.closePath();
-  c.fill();
-  const rand = rng(5);
-  for (let i = 0; i < 16; i++) {
-    const bx = 40 + rand() * 90, by = 90 + rand() * 70;
-    const dx = Math.sin(s.t / 2000 + i) * 6, dy = Math.cos(s.t / 2600 + i * 2) * 5;
-    px(bx + dx, by + dy, "rgba(255,248,220,0.7)");
+function roomShadows(s: State) {
+  // Relieve sobre la pared y sombra bajo el alféizar y los muebles.
+  const cast = s.phase === "day" && !s.rainy ? "rgba(41,32,58,0.17)" : "rgba(41,32,58,0.11)";
+  const contact = "rgba(55,30,38,0.24)";
+  r(0, 4, W, 2, cast);
+  r(0, 128, W, 2, cast);
+  r(0, 128, W, 1, contact);
+  r(17, 18, 83, 65, cast);
+  r(21, 83, 75, 4, cast);
+  r(19, 84, 74, 1, contact);
+  r(161, 19, 15, 15, cast);
+  r(188, 12, 76, 40, cast);
+  r(280, 46, 36, 82, cast);
+  r(107, 40, 48, 88, cast);
+  r(103, 130, 52, 2, cast);
+  r(102, 130, 49, 1, contact);
+  r(157, 130, 16, 2, cast);
+  r(155, 132, 16, 1, cast);
+  r(155, 132, 12, 1, contact);
+  r(39, 150, 119, 17, cast);
+  r(42, 167, 112, 2, cast);
+  r(73, 135, 29, 3, cast);
+  for (const x of [6, 36]) r(x + 3, 133, 25, 3, cast);
+}
+
+function sunlight(s: State) {
+  if (s.phase !== "day" || s.rainy) return;
+
+  // El haz mantiene la inclinación de las nueve durante todo el día.
+  const slope = 0.565;
+  const offset = (y: number) => Math.round(Math.max(0, y - 76) * slope);
+  const spread = (y: number) => Math.round(Math.max(0, y - 76) * 0.1);
+  c.save();
+  const glow = c.createLinearGradient(0, 69, 0, 163);
+  glow.addColorStop(0, "rgba(255,249,193,0)");
+  glow.addColorStop(0.28, "rgba(255,249,193,0.38)");
+  glow.addColorStop(1, "rgba(255,239,167,0)");
+  // Suavizar los bordes en escalones de píxeles, también sobre la alfombra.
+  const beamRow = (y: number) => {
+    const extra = spread(y);
+    const x = 26 + offset(y) - extra;
+    const width = 60 + 2 * extra;
+    for (let inset = -3; inset <= 3; inset += 2) {
+      c.fillRect(x + inset, y, width - 2 * inset, 1);
+    }
+  };
+  c.globalAlpha = 0.25;
+  c.fillStyle = glow;
+  for (let y = 69; y < 163; y++) beamRow(y);
+  c.fillStyle = "rgba(255,236,147,0.43)";
+  for (let y = 137; y < 168; y++) {
+    c.globalAlpha = Math.min(1, (y - 136) / 4, (168 - y) / 4) / 4;
+    beamRow(y);
   }
+  if (!s.reduced) {
+    const rand = rng(5);
+    for (let i = 0; i < 22; i++) {
+      const y = 76 + rand() * 74 + Math.cos(s.t / 1700 + i) * 4;
+      const x = 28 + offset(y) - spread(y) + rand() * (55 + 2 * spread(y)) + Math.sin(s.t / 2200 + i) * 3;
+      c.globalAlpha = 0.6 + 0.35 * Math.sin(s.t / 900 + i);
+      px(x, y, "#fffbd5");
+    }
+  }
+  c.restore();
 }
 
 // ---------- luz ----------
@@ -1130,14 +1265,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State) {
     wall();
     floor();
   }
+  roomShadows(s);
   sprite(s, "window", 10, 14, () => windowFrame(s));
   sprite(s, "shelf", 100, 24, () => shelf(s, s.hover === "shelf"));
   sprite(s, "clock", 159, 17, () => clock(s));
   sprite(s, "board", 186, 10, () => board(s, s.hover === "board"));
   sprite(s, "door", 278, 44, () => door(s, s.hover === "door"));
   sprite(s, "pets", 6, 124, () => petCorner(s));
-  dust(s);
   sprite(s, "rug", 36, 145, rug);
+  sunlight(s);
   sprite(s, "plant", 152, 94, () => plant(s), 2, 2);
   c.save();
   c.translate(0, deskDepth);

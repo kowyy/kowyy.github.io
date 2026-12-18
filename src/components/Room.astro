@@ -63,7 +63,7 @@ const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.ho
   const reducedMq = matchMedia("(prefers-reduced-motion: reduce)");
 
   const params = new URLSearchParams(location.search);
-  const forcedHour = params.has("hora") ? Number(params.get("hora")) : null;
+  let forcedHour = params.has("hora") ? Number(params.get("hora")) : null;
   const today = new Date();
   const dayOfYear = Math.floor((+today - +new Date(today.getFullYear(), 0, 0)) / 864e5);
 
@@ -94,6 +94,7 @@ const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.ho
   // el botón del texto y el propio reloj de la pared hacen lo mismo
   for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-time]"))
     btn.addEventListener("click", () => {
+      forcedHour = null; // Al volver a «Hora real», usar el reloj local aunque se haya abierto con ?hora=.
       mode = (mode + 1) % overrides.length;
       timeLabel.textContent = labels[mode];
       clockBtn.setAttribute("aria-label", i18n.clockAria.replace("{t}", labels[mode].toLowerCase()));
