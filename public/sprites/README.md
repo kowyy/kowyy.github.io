@@ -23,7 +23,8 @@ Las animaciones van en **tiras horizontales**: todos los fotogramas en una fila,
 | `desk` | 172, 98 | 102 × 30 | 1 | Mesa |
 | `lamp` | 176, 76 | 18 × 22 | 1 | Lámpara |
 | `monitor` | 194, 60 | 46 × 40 | 1 | Monitor y teclado → Proyectos |
-| `mug` | 258, 88 | 8 × 10 | 1 | Taza |
+| `mug` | 186, 86 | 8 × 12 | 1 | Taza (a la izquierda del monitor) |
+| `pets` | 6, 124 | 94 × 14 | 1 | Rincón de los gatos: dos camas, ovillo y boles de comida y agua |
 | `chair` | 236, 82 | 24 × 44 | 1 | Silla |
 | `player` | 222, 66 | 36 × 60 | 2 · 6 fps | Tú, tecleando |
 | `player-look` | 222, 66 | 36 × 60 | 2 · 6 fps | Tú, girado saludando (al pasar el ratón por un objeto) |

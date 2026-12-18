@@ -1,0 +1,11 @@
+---
+import View from "../../../views/Note.astro";
+import { notes } from "../../../lib/content";
+
+export async function getStaticPaths() {
+  return (await notes("en")).map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
+}
+const { entry } = Astro.props;
+---
+
+<View lang="en" entry={entry} />

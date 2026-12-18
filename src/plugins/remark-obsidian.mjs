@@ -9,7 +9,10 @@ import { slug } from "../lib/slug.mjs";
 
 const RE = /(!?)\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
 export default function remarkObsidian() {
-  return (tree) => {
+  return (tree, file) => {
+    const english = /(?:^|\/)content\/(?:notes|projects)\/en\//.test(file.path?.replaceAll("\\", "/"));
+    const projects = english ? "/en/projects" : "/proyectos";
+    const notes = english ? "/en/notes" : "/apuntes";
     visit(tree, "text", (node, index, parent) => {
       if (!parent || index == null || !node.value.includes("[[")) return;
       const out = [];
@@ -24,7 +27,8 @@ export default function remarkObsidian() {
           // Obsidian resuelve por nombre de archivo: nos quedamos con la última parte de la ruta
           const parts = target.trim().split("/");
           const name = slug(parts.at(-1));
-          const url = parts[0].toLowerCase() === "proyectos" ? `/proyectos/${name}` : `/apuntes/${name}`;
+          const base = /^(projects|proyectos)$/i.test(parts[0]) ? projects : notes;
+          const url = `${base}/${name}`;
           out.push({ type: "link", url, children: [{ type: "text", value: label ?? target.trim() }] });
         }
         last = m.index + m[0].length;

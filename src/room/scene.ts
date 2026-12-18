@@ -6,11 +6,10 @@
 export const W = 320;
 export const H = 180;
 
+// Textos y enlaces de cada objeto: en src/i18n.ts (hotspots y routes).
 export type Hotspot = {
-  id: string;
-  href: string;
-  label: string;
-  hint: string;
+  id: "pc" | "shelf" | "board" | "door";
+  route: "projects" | "notes" | "about" | "contact";
   x: number;
   y: number;
   w: number;
@@ -18,10 +17,10 @@ export type Hotspot = {
 };
 
 export const hotspots: Hotspot[] = [
-  { id: "pc", href: "/proyectos", label: "Proyectos", hint: "El ordenador", x: 192, y: 58, w: 48, h: 42 },
-  { id: "shelf", href: "/apuntes", label: "Apuntes y papers", hint: "La estantería", x: 100, y: 34, w: 52, h: 94 },
-  { id: "board", href: "/sobre-mi", label: "Sobre mí · CV", hint: "La pizarra", x: 184, y: 8, w: 80, h: 44 },
-  { id: "door", href: "/contacto", label: "Contacto", hint: "La puerta", x: 278, y: 44, w: 36, h: 86 },
+  { id: "pc", route: "projects", x: 192, y: 58, w: 48, h: 42 },
+  { id: "shelf", route: "notes", x: 100, y: 34, w: 52, h: 94 },
+  { id: "board", route: "about", x: 184, y: 8, w: 80, h: 44 },
+  { id: "door", route: "contact", x: 278, y: 44, w: 36, h: 86 },
 ];
 
 export const pct = (h: Hotspot) => ({

@@ -372,7 +372,7 @@ function board(s: State, hover: boolean) {
   r(x0 + w - 12, y0 + h - 9, 4, 1, "#b8932f");
 }
 
-function door(s: State) {
+function door(s: State, hover: boolean) {
   const x0 = 280, y0 = 46, w = 32, h = 82;
   r(x0 - 2, y0 - 2, w + 4, h + 2, P.woodDark);
   r(x0, y0, w, h, P.wood);
@@ -381,12 +381,103 @@ function door(s: State) {
   r(x0 + 4, y0 + 40, w - 8, 38, P.woodDark);
   r(x0 + 5, y0 + 41, w - 10, 36, P.wood);
   r(x0 + 4, y0 + 52, 3, 3, P.yellow);
-  // cartel "@"
-  r(x0 + 10, y0 + 12, 12, 10, P.cream);
-  r(x0 + 13, y0 + 14, 6, 6, P.teal);
-  r(x0 + 15, y0 + 16, 2, 2, P.cream);
+  envelope(s, x0 + 9, y0 + 14, hover);
   // luz bajo la puerta por la noche
   if (s.phase !== "day") r(x0, y0 + h - 1, w, 1, P.lampLight);
+}
+
+// Sobre clavado en la puerta (Contacto). Al pasar el ratón se abre la solapa
+// y asoma la carta.
+function envelope(s: State, x: number, y: number, open: boolean) {
+  const w = 15, h = 10;
+  const back = "#e2d3b0", line = "#b59b6c", seal = P.red;
+  // sombra en la puerta
+  r(x + 1, y + 1, w, h, "rgba(0,0,0,0.18)");
+  r(x, y, w, h, back);
+  if (open) {
+    // solapa abierta, hacia arriba
+    for (let i = 0; i < 7; i++) r(x + i, y - 1 - i, w - 2 * i, 1, i === 0 ? line : P.cream);
+    // la carta asoma y sube y baja un píxel, como invitando a sacarla
+    const ly = y - (s.reduced ? 0 : Math.floor(s.t / 300) % 2);
+    r(x + 2, ly - 2, w - 4, 8, "#fffdf5");
+    r(x + 4, ly, 7, 1, P.greyDark);
+    r(x + 4, ly + 2, 5, 1, P.grey);
+    px(x + 10, ly, P.red);
+    // bolsillo delantero
+    r(x, y + 4, w, h - 4, P.cream);
+    for (let i = 0; i < 4; i++) {
+      px(x + i, y + 6 + i, line);
+      px(x + w - 1 - i, y + 6 + i, line);
+    }
+  } else {
+    r(x, y, w, h, P.cream);
+    // solapa cerrada: una V hasta el sello
+    for (let i = 0; i < 7; i++) {
+      px(x + i, y + i, line);
+      px(x + w - 1 - i, y + i, line);
+    }
+    // sello de lacre
+    r(x + 6, y + 5, 3, 3, seal);
+    px(x + 7, y + 6, P.redDark);
+  }
+  r(x, y + h - 1, w, 1, line);
+  // chincheta
+  px(x + 7, y - (open ? 8 : 1), P.blue);
+}
+
+// Rincón de los gatos, bajo la ventana: dos camas y, junto a la estantería, los
+// boles de comida y agua sobre un mantel.
+function petBed(x: number, y: number, rim: string, rimDark: string, rimLight: string, cushion: string, cushionDark: string) {
+  r(x + 2, y + 10, 22, 1, "rgba(60,40,20,0.22)");
+  r(x + 3, y, 20, 1, rimLight);
+  r(x + 1, y + 1, 24, 2, rim);
+  r(x, y + 3, 26, 5, rim);
+  r(x + 1, y + 8, 24, 1, rimDark);
+  r(x + 3, y + 9, 20, 1, rimDark);
+  // cojín hundido
+  r(x + 4, y + 2, 18, 1, cushionDark);
+  r(x + 3, y + 3, 20, 3, cushion);
+  r(x + 4, y + 3, 18, 1, cushionDark);
+  // borde delantero, más alto, con costuras
+  r(x + 1, y + 6, 24, 2, rim);
+  for (let i = x + 3; i < x + 24; i += 3) px(i, y + 7, rimLight);
+}
+
+function bowl(s: State, x: number, y: number, col: string, colDark: string, water: boolean) {
+  r(x + 1, y + 5, 9, 1, "rgba(60,40,20,0.25)");
+  r(x, y + 1, 10, 3, col);
+  r(x + 1, y + 4, 8, 1, colDark);
+  r(x, y, 10, 1, "#ffffff");
+  if (water) {
+    r(x + 1, y, 8, 1, "#7cc4ee");
+    const k = s.reduced ? 2 : Math.floor(s.t / 450) % 7;
+    px(x + 1 + k, y, "#e6f6ff");
+  } else {
+    // pienso amontonado
+    r(x + 2, y - 1, 6, 2, "#9a5a2c");
+    r(x + 3, y - 2, 4, 1, "#9a5a2c");
+    px(x + 3, y - 1, "#c4834a");
+    px(x + 6, y - 1, "#c4834a");
+    px(x + 4, y - 2, "#c4834a");
+    px(x + 5, y, "#6e3d1c");
+  }
+}
+
+function petCorner(s: State) {
+  petBed(6, 125, P.teal, P.tealDark, "#7fd6cc", P.cream, "#d6c7a6");
+  petBed(36, 125, P.pink, "#b0607e", "#f2b2c8", P.cream, "#d6c7a6");
+  // ovillo de lana junto a la cama rosa
+  r(63, 132, 4, 4, P.blue);
+  r(62, 133, 6, 2, P.blue);
+  px(64, 133, P.blueDark);
+  px(65, 134, P.blueDark);
+  r(66, 136, 4, 1, P.blue);
+  // mantel y boles
+  r(70, 130, 30, 7, P.yellow);
+  r(70, 136, 30, 1, "#b8932f");
+  for (let i = 72; i < 99; i += 4) px(i, 131, "#f3d98a");
+  bowl(s, 73, 130, P.red, P.redDark, false);
+  bowl(s, 87, 130, P.blue, P.blueDark, true);
 }
 
 function desk(s: State) {
@@ -445,15 +536,20 @@ function monitor(s: State, hover: boolean) {
   r(236, 96, 3, 2, P.grey);
 }
 
+// Taza de café a la izquierda del monitor, bajo la lámpara.
 function mug(s: State) {
-  r(258, 92, 6, 6, P.red);
-  r(264, 93, 2, 3, P.red);
-  r(258, 92, 6, 1, "#5a2a20");
+  const x = 186, y = 92;
+  r(x, y, 6, 6, P.red);
+  r(x + 6, y + 1, 2, 3, P.red);
+  px(x + 6, y + 2, P.redDark);
+  r(x, y, 6, 1, "#5a2a20");
+  r(x + 1, y + 1, 1, 4, "#e07a6c");
+  // el vapor sube poco: justo encima está la pantalla de la lámpara
   if (!s.reduced)
     for (let i = 0; i < 3; i++) {
-      const k = (s.t / 90 + i * 10) % 30;
-      const sx = 260 + Math.round(Math.sin((s.t / 300) + i) * 1.4);
-      px(sx, 90 - k / 3, `rgba(255,255,255,${0.5 - k / 60})`);
+      const k = (s.t / 90 + i * 6) % 18;
+      const sx = x + 2 + Math.round(Math.sin(s.t / 300 + i) * 1.4);
+      px(sx, y - 2 - k / 3, `rgba(255,255,255,${0.5 - k / 36})`);
     }
 }
 
@@ -893,14 +989,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State) {
   sprite(s, "shelf", 100, 24, () => shelf(s, s.hover === "shelf"));
   sprite(s, "clock", 159, 17, () => clock(s));
   sprite(s, "board", 186, 10, () => board(s, s.hover === "board"));
-  sprite(s, "door", 278, 44, () => door(s));
+  sprite(s, "door", 278, 44, () => door(s, s.hover === "door"));
+  sprite(s, "pets", 6, 124, () => petCorner(s));
   dust(s);
   sprite(s, "rug", 36, 145, rug);
   sprite(s, "plant", 152, 94, () => plant(s), 2, 2);
   sprite(s, "desk", 172, 98, () => desk(s));
   sprite(s, "lamp", 176, 76, () => lamp(s));
   sprite(s, "monitor", 194, 60, () => monitor(s, s.hover === "pc"));
-  sprite(s, "mug", 258, 88, () => mug(s));
+  sprite(s, "mug", 186, 86, () => mug(s));
   sprite(s, "chair", 236, 82, chair);
   sprite(s, s.hover ? "player-look" : "player", 222, 66, () => person(s), 2, 6);
   sprite(s, "cats", 66, 132, () => cats2(s), 2, 2);

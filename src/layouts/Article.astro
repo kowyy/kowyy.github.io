@@ -2,6 +2,7 @@
 // Plantilla de lectura para proyectos y apuntes: cabecera, índice lateral fijo
 // (resalta la sección que estás leyendo) y barra de progreso.
 import Base from "./Base.astro";
+import { t, type Lang } from "../i18n";
 
 interface Props {
   title: string;
@@ -9,8 +10,12 @@ interface Props {
   kicker: string;
   kickerHref: string;
   headings: { depth: number; slug: string; text: string }[];
+  lang: Lang;
+  /** idioma del texto, si es otro (una entrada sin traducir) */
+  contentLang?: Lang;
 }
-const { title, description, kicker, kickerHref, headings } = Astro.props;
+const { title, description, kicker, kickerHref, headings, lang, contentLang = lang } = Astro.props;
+const tr = t(lang);
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 ---
 
@@ -26,9 +31,9 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
     <div class="layout" class:list={{ "no-toc": toc.length < 3 }}>
       {
         toc.length >= 3 && (
-          <aside class="toc" aria-label="En esta página">
+          <aside class="toc" aria-label={tr.onThisPage}>
             <details open>
-              <summary class="pixel">Índice</summary>
+              <summary class="pixel">{tr.toc}</summary>
               <ol>
                 {toc.map((h) => (
                   <li class={`d${h.depth}`}>
@@ -42,7 +47,7 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
           </aside>
         )
       }
-      <div class="prose" data-prose>
+      <div class="prose" data-prose lang={contentLang !== lang ? contentLang : undefined}>
         <slot />
       </div>
     </div>

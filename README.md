@@ -18,13 +18,13 @@ Al hacer push a `main`, `.github/workflows/pages-deploy.yml` compila y publica.
 
 | Qué | Dónde |
 |---|---|
-| Proyectos | `src/content/projects/<slug>.md` o `.mdx` |
-| Apuntes y papers | `src/content/notes/<slug>.md` o `.mdx` |
+| Proyectos | `src/content/projects/<idioma>/<slug>.md` o `.mdx` |
+| Apuntes y papers | `src/content/notes/<idioma>/<slug>.md` o `.mdx` |
 | Imágenes de los textos | `public/img/` |
 | Habitación (dibujo y animación) | `src/room/render.ts` |
 | Zonas clicables de la habitación | `src/room/scene.ts` |
 | Sprites propios | `public/sprites/` (ver su `README.md`) |
-| Componentes interactivos | `src/components/` (`ArchGraph`, `SyncSim`) |
+| Componentes interactivos | `src/components/` |
 
 ### Un proyecto nuevo
 
@@ -43,8 +43,7 @@ draft: false                # true = solo se ve con npm run dev
 ---
 ```
 
-Para meter un grafo de arquitectura o una demo, usa `.mdx` e importa el componente, como en
-`src/content/projects/journey.mdx`.
+Usa el mismo nombre de archivo en `es/` y `en/` para enlazar las traducciones. Si falta una, se muestra la versión disponible con un aviso. Las vistas están en `src/views/` y las rutas y los textos comunes en `src/i18n.ts`. El RSS está en `/rss.xml` y `/en/rss.xml`.
 
 ### Unos apuntes
 
@@ -59,8 +58,8 @@ subject: "Sistemas Operativos"   # agrupa en la estantería
 
 Fórmulas con `$...$` y `$$...$$` (KaTeX). Se puede escribir desde Obsidian abriendo `src/content` como vault
 (no la raíz: indexaría los cientos de `.md` de `node_modules`). Puedes ordenar los apuntes en carpetas: la URL
-sale solo del nombre del archivo (`notes/so/Planificación - Tema 1.md` → `/apuntes/planificacion-tema-1`), así
-que dos archivos no pueden llamarse igual. Funcionan `[[nota]]`, `[[nota|texto]]`, `[[proyectos/slug]]` y
+sale solo del nombre del archivo (`notes/es/so/Planificación - Tema 1.md` → `/apuntes/planificacion-tema-1`), así
+que los nombres deben ser únicos por idioma y colección. Funcionan `[[nota]]`, `[[nota|texto]]`, `[[proyectos/slug]]` y
 `![[imagen.png]]`. La imagen va en `public/img/`, fuera del vault, así que Obsidian no la previsualiza. Los
 callouts y los embeds de notas no se transforman.
 

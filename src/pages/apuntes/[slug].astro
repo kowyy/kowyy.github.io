@@ -1,42 +1,11 @@
 ---
-import { render } from "astro:content";
-import Article from "../../layouts/Article.astro";
-import { notes, fmtDate, readingTime } from "../../lib/content";
+import View from "../../views/Note.astro";
+import { notes } from "../../lib/content";
 
 export async function getStaticPaths() {
-  return (await notes()).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+  return (await notes("es")).map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
 }
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
-const d = entry.data;
-const kinds = { apuntes: "Apuntes", paper: "Paper", nota: "Nota" };
 ---
 
-<Article title={d.title} description={d.description} kicker="Apuntes" kickerHref="/apuntes" headings={headings}>
-  <p class="meta" slot="meta">
-    <span class="kind">{kinds[d.kind]}</span>
-    {d.subject && <span>{d.subject}</span>}
-    <span>{fmtDate(d.date)}</span>
-    <span>{readingTime(entry.body)} min</span>
-    {d.draft && <span class="draft">borrador</span>}
-  </p>
-  <Content />
-</Article>
-
-<style>
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1rem;
-    margin: 1rem 0 0;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .kind {
-    color: var(--accent-2);
-    font-family: var(--font-pixel);
-  }
-  .draft {
-    color: var(--accent-3);
-  }
-</style>
+<View lang="es" entry={entry} />

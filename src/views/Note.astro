@@ -1,0 +1,46 @@
+---
+import { render } from "astro:content";
+import Article from "../layouts/Article.astro";
+import { readingTime, type Localized } from "../lib/content";
+import { t, fill, fmtDate, routes, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+  entry: Localized<"notes">;
+}
+const { entry, lang } = Astro.props;
+const tr = t(lang);
+const { Content, headings } = await render(entry);
+const d = entry.data;
+const kinds = tr.kind1;
+---
+
+<Article title={d.title} description={d.description} kicker={tr.nav.notes} kickerHref={routes.notes[lang]} headings={headings} lang={lang} contentLang={entry.lang}>
+  <p class="meta" slot="meta">
+    <span class="kind">{kinds[d.kind]}</span>
+    {d.subject && <span>{d.subject}</span>}
+    <span>{fmtDate(d.date, lang)}</span>
+    <span>{readingTime(entry.body)} min</span>
+    {d.draft && <span class="draft">{tr.draft}</span>}
+    {entry.fallback && <span class="draft">{fill(tr.translated, { lang: tr.langName[entry.lang] })}</span>}
+  </p>
+  <Content />
+</Article>
+
+<style>
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin: 1rem 0 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .kind {
+    color: var(--accent-2);
+    font-family: var(--font-pixel);
+  }
+  .draft {
+    color: var(--accent-3);
+  }
+</style>

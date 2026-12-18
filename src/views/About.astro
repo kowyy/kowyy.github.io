@@ -1,0 +1,200 @@
+---
+import { Image } from "astro:assets";
+import Base from "../layouts/Base.astro";
+import pfp from "../assets/pfp.png";
+import { projects } from "../lib/content";
+import { t, routes, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const tr = t(lang);
+// Las tecnologías salen de los propios proyectos: si añades uno, aparece aquí.
+const all = await projects(lang);
+const stack = [...all.flatMap((p) => p.data.stack).reduce((m, s) => m.set(s, (m.get(s) ?? 0) + 1), new Map<string, number>())]
+  .sort((a, b) => b[1] - a[1]);
+// Formación y experiencia: src/i18n.ts (cv), a partir del CV en PDF
+const sections = (["experience", "education"] as const).map((k) => ({ title: tr[k], items: tr.cv.filter((c) => c.section === k) }));
+---
+
+<Base title={tr.aboutTitle} description={tr.aboutDesc}>
+  <div class="wrap page">
+    <p class="kicker pixel">{tr.hotspots.board.hint}</p>
+    <div class="board">
+      <Image src={pfp} alt={tr.photoAlt} width={320} class="pfp" />
+      <div class="text">
+        <h1>{tr.aboutTitle}</h1>
+        {tr.aboutP.map((p) => <p set:html={p} />)}
+      </div>
+    </div>
+
+    <section class="cv now" aria-labelledby="now">
+      <h2 class="pixel" id="now">{tr.now}</h2>
+      <dl class="now-grid">
+        {tr.nowItems.map((n) => (
+          <div>
+            <dt>{n.k}</dt>
+            <dd set:html={n.v} />
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    {
+      sections.map((sec) => (
+        <section class="cv">
+          <h2 class="pixel">{sec.title}</h2>
+          <ol class="timeline">
+            {sec.items.map((c) => (
+              <li>
+                <strong>{c.title}</strong>
+                <span>{c.place}</span>
+                <small>{c.when}</small>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))
+    }
+
+    <section class="cv">
+      <h2 class="pixel">{tr.stackTitle}</h2>
+      <p class="hint">{tr.stackHint}</p>
+      <ul class="stack">
+        {stack.map(([s, n]) => (
+          <li><a class="chip" href={`${routes.projects[lang]}?stack=${encodeURIComponent(s)}`}>{s} <small>{n}</small></a></li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 2.5rem;
+  }
+  .kicker {
+    margin: 0 0 0.75rem;
+    color: var(--accent-2);
+  }
+  .board {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 2rem;
+    align-items: start;
+    padding: 1.5rem;
+    background: var(--surface);
+    border: 6px solid #8a5a3c;
+    border-radius: 6px;
+    box-shadow: inset 0 -6px 0 var(--surface-2);
+  }
+  .pfp {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 4px;
+    rotate: -2deg;
+    box-shadow: 4px 4px 0 var(--line);
+  }
+  h1 {
+    margin: 0 0 0.75rem;
+    font-size: clamp(2rem, 5vw, 2.6rem);
+  }
+  .text p {
+    max-width: 60ch;
+  }
+  .cv {
+    margin-top: 3rem;
+  }
+  .cv h2 {
+    margin: 0 0 0.3rem;
+    font-size: 1.4rem;
+  }
+  .hint {
+    margin: 0 0 0.9rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .stack .chip {
+    text-decoration: none;
+    font-size: 0.95rem;
+  }
+  .timeline {
+    list-style: none;
+    padding: 0 0 0 1.2rem;
+    margin: 0.8rem 0 0;
+    border-left: 2px dashed var(--line);
+  }
+  .timeline li {
+    display: grid;
+    position: relative;
+  }
+  .timeline li::before {
+    content: "";
+    position: absolute;
+    left: calc(-1.2rem - 6px);
+    top: 0.45rem;
+    width: 10px;
+    height: 10px;
+    background: var(--accent);
+  }
+  .timeline span {
+    color: var(--muted);
+  }
+  .timeline small {
+    color: var(--accent-2);
+    font-family: var(--font-pixel);
+    font-size: 0.85rem;
+  }
+  .timeline li + li {
+    margin-top: 1rem;
+  }
+  .text :global(b) {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .now-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 0.75rem;
+    margin: 0.8rem 0 0;
+  }
+  .now-grid div {
+    padding: 0.8rem 1rem;
+    background: var(--surface);
+    border: 2px solid var(--line);
+    box-shadow: 3px 3px 0 var(--line);
+  }
+  .now-grid div:first-child {
+    border-color: var(--accent);
+    box-shadow: 3px 3px 0 var(--accent);
+  }
+  .now-grid dt {
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+  .now-grid dd {
+    margin: 0;
+  }
+  .now-grid dd :global(b) {
+    color: var(--accent);
+  }
+  @media (max-width: 640px) {
+    .board {
+      grid-template-columns: 1fr;
+    }
+    .pfp {
+      max-width: 200px;
+    }
+  }
+</style>

@@ -1,0 +1,248 @@
+---
+import Base from "../layouts/Base.astro";
+import Room from "../components/Room.astro";
+import ProjectCard from "../components/ProjectCard.astro";
+import Avatar from "../components/Avatar.astro";
+import { projects, notes } from "../lib/content";
+import { t, fill, fmtDate, routes, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const tr = t(lang);
+const featured = (await projects(lang)).slice(0, 3);
+const latestNotes = (await notes(lang)).slice(0, 4);
+const intro = fill(tr.introHtml, { projects: routes.projects[lang], notes: routes.notes[lang] });
+---
+
+<Base home>
+  <h1 class="visually-hidden">{tr.homeH1}</h1>
+  <Room lang={lang} />
+
+  <section class="wrap intro" aria-label={tr.introLabel}>
+    <div class="dialog" data-dialog>
+      <div class="portrait"><Avatar size={72} /></div>
+      <div class="dialog-body">
+        <p class="dialog-text" data-type>
+          <span class="hello pixel">{tr.hello}</span>
+          <Fragment set:html={intro} />
+        </p>
+        <span class="next pixel" aria-hidden="true">▼</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap block">
+    <header class="block-head">
+      <h2 class="pixel">{tr.nav.projects}</h2>
+      <a href={routes.projects[lang]}>{tr.seeAll}</a>
+    </header>
+    <div class="grid">
+      {featured.map((p) => <ProjectCard entry={p} lang={lang} />)}
+    </div>
+  </section>
+
+  {
+    latestNotes.length > 0 && (
+      <section class="wrap block">
+        <header class="block-head">
+          <h2 class="pixel">{tr.recentNotes}</h2>
+          <a href={routes.notes[lang]}>{tr.seeAll}</a>
+        </header>
+        <ul class="notes">
+          {latestNotes.map((n) => (
+            <li>
+              <a href={`${routes.notes[lang]}/${n.slug}`}>{n.data.title}</a>
+              <span>
+                {n.data.subject ?? tr.kind1[n.data.kind]} · {fmtDate(n.data.date, lang)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+</Base>
+
+<script>
+  // Máquina de escribir: el texto completo está en el HTML (buscadores, lectores de
+  // pantalla, sin JS); aquí solo se va mostrando letra a letra, con el retrato hablando.
+  const box = document.querySelector<HTMLElement>("[data-dialog]")!;
+  const text = box.querySelector<HTMLElement>("[data-type]")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const chars: HTMLSpanElement[] = [];
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  for (const node of nodes) {
+    const frag = document.createDocumentFragment();
+    // colapsa los espacios del HTML para que no haya pausas fantasma
+    for (const ch of node.data.replace(/\s+/g, " ")) {
+      const span = document.createElement("span");
+      span.className = "ch";
+      span.textContent = ch;
+      frag.append(span);
+      chars.push(span);
+    }
+    node.replaceWith(frag);
+  }
+  text.classList.add("ready");
+
+  let i = 0;
+  let timer = 0;
+  const finish = () => {
+    clearTimeout(timer);
+    for (; i < chars.length; i++) chars[i].classList.add("on");
+    box.classList.remove("talking");
+    box.classList.add("done");
+  };
+  const type = () => {
+    if (i >= chars.length) return finish();
+    const ch = chars[i++];
+    ch.classList.add("on");
+    box.classList.toggle("talking", /\S/.test(ch.textContent!) && i % 4 < 2);
+    const pause = /[.:]/.test(ch.textContent!) ? 260 : ch.textContent === "," ? 110 : 14;
+    timer = window.setTimeout(type, pause);
+  };
+
+  if (reduced) finish();
+  else {
+    // empieza cuando el cuadro se ve; un clic lo completa de golpe
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      timer = window.setTimeout(type, 350);
+    }, { threshold: 0.4 });
+    io.observe(box);
+    box.addEventListener("click", (e) => {
+      if (!(e.target as HTMLElement).closest("a") && !box.classList.contains("done")) finish();
+    });
+  }
+</script>
+
+<style>
+  .intro {
+    max-width: 46rem;
+    margin-top: 1.25rem;
+  }
+  .dialog {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1.1rem;
+    align-items: start;
+    padding: 1.2rem 1.4rem 1.4rem;
+    background: var(--surface);
+    box-shadow:
+      0 0 0 3px var(--line),
+      6px 8px 0 3px var(--line);
+    border-radius: 4px;
+  }
+  .dialog-text {
+    margin: 0;
+  }
+  /* "Hola, soy Adam." hace de título, a la altura del retrato */
+  .hello {
+    display: block;
+    margin: 0.1rem 0 0.5rem;
+    font-size: 2rem;
+    line-height: 1.1;
+    color: var(--text);
+  }
+  .dialog-text :global(:is(.uc3m, .repsol)) {
+    color: var(--accent);
+  }
+  /* máquina de escribir: las letras ocupan su sitio desde el principio (sin saltos) */
+  .dialog-text.ready :global(.ch) {
+    visibility: hidden;
+  }
+  .dialog-text.ready :global(.ch.on) {
+    visibility: visible;
+  }
+  .dialog-body {
+    position: relative;
+  }
+  .next {
+    position: absolute;
+    right: 0;
+    bottom: -0.9rem;
+    color: var(--accent);
+    font-size: 0.8rem;
+    opacity: 0;
+  }
+  .dialog.done .next {
+    opacity: 1;
+    animation: bob 0.8s steps(2) infinite;
+  }
+  @keyframes bob {
+    50% {
+      translate: 0 3px;
+    }
+  }
+  .dialog.talking .portrait {
+    translate: 0 -2px;
+  }
+  .portrait {
+    width: 72px;
+    height: 72px;
+  }
+  .portrait :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  @media (max-width: 560px) {
+    .dialog {
+      display: block;
+      padding: 1rem;
+    }
+    .portrait {
+      float: left;
+      width: 36px;
+      height: 36px;
+      margin-right: 0.65rem;
+    }
+    .hello {
+      font-size: clamp(1.2rem, 6vw, 1.6rem);
+      line-height: 36px;
+      margin-bottom: 0.75rem;
+    }
+  }
+  .block {
+    margin-top: 4rem;
+  }
+  .block-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+  .block-head h2 {
+    margin: 0;
+    font-size: 1.6rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+  }
+  .notes {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  .notes li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .notes span {
+    color: var(--muted);
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+</style>

@@ -1,11 +1,13 @@
 ---
-import type { CollectionEntry } from "astro:content";
-import { fmtDate } from "../lib/content";
+import type { Localized } from "../lib/content";
+import { t, fmtDate, routes, type Lang } from "../i18n";
 
 interface Props {
-  entry: CollectionEntry<"projects">;
+  entry: Localized<"projects">;
+  lang: Lang;
 }
-const { entry } = Astro.props;
+const { entry, lang } = Astro.props;
+const tr = t(lang);
 const d = entry.data;
 ---
 
@@ -18,14 +20,15 @@ const d = entry.data;
 >
   <div class="top">
     <span class="area">{d.area}</span>
-    {d.status !== "terminado" && <span class:list={["status", d.status.replace(" ", "-")]}>{d.status}</span>}
-    {d.draft && <span class="status draft">borrador</span>}
+    {d.status !== "terminado" && <span class:list={["status", d.status.replace(" ", "-")]}>{tr.status[d.status]}</span>}
+    {d.draft && <span class="status draft">{tr.draft}</span>}
+    {entry.fallback && <span class="status" lang={entry.lang}>{entry.lang.toUpperCase()}</span>}
   </div>
-  <h3><a href={`/proyectos/${entry.id}`}>{d.title}</a></h3>
+  <h3><a href={`${routes.projects[lang]}/${entry.slug}`}>{d.title}</a></h3>
   <p>{d.description}</p>
   <footer>
     <ul class="stack">{d.stack.map((s) => <li class="chip">{s}</li>)}</ul>
-    <time datetime={d.date.toISOString()}>{fmtDate(d.date)}</time>
+    <time datetime={d.date.toISOString()}>{fmtDate(d.date, lang)}</time>
   </footer>
 </article>
 

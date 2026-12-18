@@ -1,15 +1,15 @@
 ---
 title: "Encryption system"
-description: "Encryption with python."
+description: "A Python system for encrypting, signing and verifying student grades."
 date: 2025-12-15
-area: "Seguridad"
-stack: ["Python", "cryptography"]
-tags: ["criptografía", "firma digital", "uni"]
+area: "Security"
+stack: ["Python", "Cryptography"]
+tags: ["Cryptography", "digital signatures", "uni"]
 repo: "https://github.com/kowyy/cripto_practica_25_26"
 ---
 
 
-[Repositorio](https://github.com/kowyy/cripto_practica_25_26)
+[Repository](https://github.com/kowyy/cripto_practica_25_26)
 
 ## Overview
 
@@ -44,7 +44,7 @@ def setup_pki():
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, u"UC3M"),
         x509.NameAttribute(NameOID.COMMON_NAME, u"UC3M Root CA"),
     ])
-    
+
     root_cert = x509.CertificateBuilder().subject_name(
         subject
     ).issuer_name(
@@ -111,15 +111,15 @@ The system implements a Certificate Revocation List (CRL):
 def revoke_certificate(cert_pem):
     cert = x509.load_pem_x509_certificate(cert_pem)
     serial = cert.serial_number
-    
+
     crl = load_crl()
-    
+
     revocation_entry = {
         'serial': serial,
         'revoked_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'reason': 'user_deletion'
     }
-    
+
     crl.append(revocation_entry)
     save_crl(crl)
 ```
@@ -136,20 +136,20 @@ def verify_certificate(cert_pem):
         user_cert = x509.load_pem_x509_certificate(cert_pem)
         sub_cert = load_cert(SUB_CERT_FILE)
         root_cert = load_cert(ROOT_CERT_FILE)
-        
+
         # Check revocation first
         revoked, revoked_at = is_revoked(user_cert)
         if revoked:
             raise Exception(f"Certificate revoked on {revoked_at}")
-        
+
         # Verify User Cert is signed by Sub CA
         sub_cert.public_key().verify(
             user_cert.signature,
             user_cert.tbs_certificate_bytes,
-            padding.PKCS1v15(), 
+            padding.PKCS1v15(),
             user_cert.signature_hash_algorithm
         )
-        
+
         # Verify Sub CA is signed by Root CA
         root_cert.public_key().verify(
             sub_cert.signature,
@@ -157,7 +157,7 @@ def verify_certificate(cert_pem):
             padding.PKCS1v15(),
             sub_cert.signature_hash_algorithm
         )
-        
+
         # Verify Root CA is self-signed
         root_cert.public_key().verify(
             root_cert.signature,
@@ -165,16 +165,16 @@ def verify_certificate(cert_pem):
             padding.PKCS1v15(),
             root_cert.signature_hash_algorithm
         )
-        
+
         # Check validity dates for entire chain
         now = datetime.datetime.now(datetime.timezone.utc)
-        
+
         for cert, name in [(user_cert, "User"), (sub_cert, "Sub CA"), (root_cert, "Root CA")]:
             if not (cert.not_valid_before_utc <= now <= cert.not_valid_after_utc):
                 raise Exception(f"{name} certificate expired or not yet valid")
-        
+
         return True
-        
+
     except Exception as e:
         print(f"Certificate verification failed: {e}")
         return False
@@ -192,8 +192,8 @@ User authentication combines multiple security layers:
 # Registration
 salt = os.urandom(16)
 digest = hashes.Hash(hashes.SHA256())
-digest.update(salt)              
-digest.update(password.encode()) 
+digest.update(salt)
+digest.update(password.encode())
 password_hash = digest.finalize()
 
 # Login verification
@@ -252,7 +252,7 @@ kdf = PBKDF2HMAC(
 encryption_key = kdf.derive(password.encode())
 
 private_key = serialization.load_pem_private_key(
-    user_data['private_key_pem'], 
+    user_data['private_key_pem'],
     password=encryption_key
 )
 ```
@@ -280,21 +280,21 @@ def encrypt_grade_entry(grade_data_str, student_cert_pem, prof_cert_pem):
     # Extract public keys
     student_pub_key = get_public_key_from_cert(student_cert_pem)
     prof_pub_key = get_public_key_from_cert(prof_cert_pem)
-    
+
     # Generate ephemeral symmetric key (one-time use)
     sym_key = AESGCM.generate_key(bit_length=256)
     aesgcm = AESGCM(sym_key)
     nonce = os.urandom(12)
-    
+
     # Encrypt the actual grade data with AES
     encrypted_grade = aesgcm.encrypt(nonce, grade_data_str.encode('utf-8'), None)
-    
+
     # Wrap the AES key for the student
     enc_key_student = student_pub_key.encrypt(
         sym_key,
         padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()), 
-            algorithm=hashes.SHA256(), 
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
             label=None
         )
     )
@@ -303,12 +303,12 @@ def encrypt_grade_entry(grade_data_str, student_cert_pem, prof_cert_pem):
     enc_key_prof = prof_pub_key.encrypt(
         sym_key,
         padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()), 
-            algorithm=hashes.SHA256(), 
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
             label=None
         )
     )
-    
+
     return encrypted_grade, enc_key_student, enc_key_prof, nonce
 ```
 
@@ -337,8 +337,8 @@ def decrypt_grade_hybrid(encrypted_grade, encrypted_sym_key, nonce, private_key)
     sym_key = private_key.decrypt(
         encrypted_sym_key,
         padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()), 
-            algorithm=hashes.SHA256(), 
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
             label=None
         )
     )
@@ -360,8 +360,8 @@ Notice the OAEP padding scheme:
 
 ```python
 padding.OAEP(
-    mgf=padding.MGF1(algorithm=hashes.SHA256()), 
-    algorithm=hashes.SHA256(), 
+    mgf=padding.MGF1(algorithm=hashes.SHA256()),
+    algorithm=hashes.SHA256(),
     label=None
 )
 ```
@@ -379,10 +379,10 @@ The system uses RSA-PSS signatures with timestamps:
 ```python
 def sign_data_with_timestamp(data_bytes, private_key):
     timestamp = get_timestamp()
-    
+
     # Bind the timestamp to the data
     data_to_sign = data_bytes + timestamp.encode('utf-8')
-    
+
     signature = private_key.sign(
         data_to_sign,
         padding.PSS(
@@ -402,7 +402,7 @@ When a professor adds a grade:
 grade_data_str = f"Asignatura: {subject} | Calificación: {grade}"
 
 signature, timestamp = crypto_manager.sign_data_with_timestamp(
-    grade_data_str.encode('utf-8'), 
+    grade_data_str.encode('utf-8'),
     prof_session.private_key
 )
 ```
@@ -419,16 +419,16 @@ Students verify signatures when viewing grades:
 def view_my_grades(student_session):
     for entry in db_grades[username]:
         (enc_grade, enc_key_student, _, nonce, signature, signer, timestamp) = entry
-        
+
         # Decrypt the grade
         grade_str = crypto_manager.decrypt_grade_hybrid(
             enc_grade, enc_key_student, nonce, student_session.private_key
         )
-        
+
         # Get the professor's public key from their certificate
         signer_cert = user_manager.get_user_certificate(signer)
         signer_pub = crypto_manager.get_public_key_from_cert(signer_cert)
-        
+
         # Verify the signature
         is_valid = crypto_manager.verify_signature_with_timestamp(
             grade_str.encode('utf-8'), signature, timestamp, signer_pub
@@ -451,20 +451,20 @@ The audit log doesn't just record events, it actively detects tampering.
 ```python
 def log_event(actor, action, target, status="SUCCESS"):
     timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    
+
     entry = (f"[{timestamp}] "
              f"Actor: {actor:20} | "
              f"Action: {action:20} | "
              f"Target: {target} | "
              f"Status: {status}\n")
-    
+
     # Verify nobody touched the file
     verify_audit_integrity()
-    
+
     # Write the new entry
     with open(AUDIT_FILE, "a", encoding='utf-8') as f:
         f.write(entry)
-    
+
     # Save the new hash
     save_audit_hash()
 ```
@@ -491,9 +491,9 @@ def verify_audit_integrity():
     with open(AUDIT_HASH_FILE, 'r') as f:
         stored_data = json.load(f)
         stored_hash = stored_data.get('hash')
-    
+
     current_hash = compute_file_hash(AUDIT_FILE)
-    
+
     if current_hash != stored_hash:
         print("\nALERTA DE SEGURIDAD")
         print("El archivo de auditoría ha sido modificado externamente.")
@@ -528,19 +528,19 @@ All database operations use atomic writes to prevent corruption:
 ```python
 def save_grades_db():
     temp_file = DB_GRADES_FILE + ".tmp"
-    
+
     # ... prepare data ...
-    
+
     try:
         with open(temp_file, 'w') as f:
             json.dump(data_to_save, f, indent=4)
-        
+
         # Atomic rename - either succeeds completely or not at all
         os.replace(temp_file, DB_GRADES_FILE)
-        
+
     except IOError as e:
         print(f"Error al guardar notas: {e}")
-        if os.path.exists(temp_file): 
+        if os.path.exists(temp_file):
             os.remove(temp_file)
 ```
 

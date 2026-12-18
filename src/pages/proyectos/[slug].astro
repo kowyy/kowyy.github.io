@@ -1,57 +1,11 @@
 ---
-import { render } from "astro:content";
-import Article from "../../layouts/Article.astro";
-import { projects, fmtDate, readingTime } from "../../lib/content";
+import View from "../../views/Project.astro";
+import { projects } from "../../lib/content";
 
 export async function getStaticPaths() {
-  return (await projects()).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+  return (await projects("es")).map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
 }
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
-const d = entry.data;
 ---
 
-<Article title={d.title} description={d.description} kicker="Proyectos" kickerHref="/proyectos" headings={headings}>
-  <dl class="meta" slot="meta">
-    <div><dt>Área</dt><dd><a href={`/proyectos?area=${encodeURIComponent(d.area)}`}>{d.area}</a></dd></div>
-    <div><dt>Estado</dt><dd>{d.status}</dd></div>
-    <div><dt>Fecha</dt><dd>{fmtDate(d.date)}</dd></div>
-    <div><dt>Lectura</dt><dd>{readingTime(entry.body)} min</dd></div>
-    {d.repo && <div><dt>Código</dt><dd><a href={d.repo}>Repositorio ↗</a></dd></div>}
-    <div class="wide">
-      <dt>Stack</dt>
-      <dd class="chips">{d.stack.map((s) => <a class="chip" href={`/proyectos?stack=${encodeURIComponent(s)}`}>{s}</a>)}</dd>
-    </div>
-  </dl>
-  <Content />
-</Article>
-
-<style>
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 2rem;
-    margin: 1.5rem 0 0;
-    padding: 1rem 1.2rem;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-    font-size: 0.9rem;
-  }
-  .meta dt {
-    color: var(--muted);
-    font-size: 0.78rem;
-  }
-  .meta dd {
-    margin: 0;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-top: 0.15rem !important;
-  }
-  .chips .chip {
-    text-decoration: none;
-  }
-</style>
+<View lang="es" entry={entry} />

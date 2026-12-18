@@ -4,8 +4,12 @@ import { z } from "astro/zod";
 import { basename, extname } from "node:path";
 import { slug } from "./lib/slug.mjs";
 
-// id = nombre del archivo en slug, sin carpetas (ver src/lib/slug.mjs)
-const generateId = ({ entry }: { entry: string }) => slug(basename(entry, extname(entry)));
+// Cada colección tiene una carpeta por idioma (es/, en/). id = "<idioma>/<slug del
+// nombre de archivo>": las subcarpetas solo sirven para ordenar (ver src/lib/slug.mjs).
+const generateId = ({ entry }: { entry: string }) => {
+  const lang = entry.split("/")[0] === "en" ? "en" : "es";
+  return `${lang}/${slug(basename(entry, extname(entry)))}`;
+};
 
 const projects = defineCollection({
   loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/projects", generateId }),

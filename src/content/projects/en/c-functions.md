@@ -1,15 +1,15 @@
 ---
 title: "C Functions, OS System Calls"
-description: "Implementing a calculator and disk usage utility using only POSIX system calls. Simple project, but found it curious to replicate functions which I use everyday without using default libraries."
+description: "A calculator with a searchable history and a disk usage utility built in C using POSIX system calls."
 date: 2026-03-08
-area: "Sistemas"
+area: "Systems"
 stack: ["C", "POSIX"]
-tags: ["sistemas operativos", "linux", "uni"]
+tags: ["operating systems", "linux", "uni"]
 repo: "https://github.com/100525023/ssoo_p1"
 ---
 
 
-[Repositorio](https://github.com/100525023/ssoo_p1)
+[Repository](https://github.com/100525023/ssoo_p1)
 
 ## Overview
 

@@ -1,14 +1,22 @@
 ---
 import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
+import { t, fill, routes, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const tr = t(lang);
+const links = hotspots.map((h) => ({ ...h, href: routes[h.route][lang], ...tr.hotspots[h.id] }));
 ---
 
-<section class="room-wrap" aria-label="Mi habitación: elige un objeto para entrar">
+<section class="room-wrap" aria-label={tr.roomLabel} data-i18n={JSON.stringify({ times: tr.times, clockAria: tr.clockAria })}>
   <div class="room-scroll" data-room-scroll>
     <div class="room" data-room style={`--w:${W};--h:${H}`}>
       <canvas width={W} height={H} data-room-canvas aria-hidden="true"></canvas>
       <noscript><img src="/img/room-static.png" alt="" class="room-static" /></noscript>
       {
-        hotspots.map((h) => (
+        links.map((h) => (
           <a
             class="hotspot"
             href={h.href}
@@ -22,25 +30,25 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
           </a>
         ))
       }
-      <button class="clock-btn" data-time type="button" aria-label="Cambiar la hora (ahora: hora real)" style={pctRect({ x: 158, y: 16, w: 17, h: 17 })}></button>
-      <button class="cat" data-cat="orange" aria-label="Despertar al gato naranja" style={pctRect(cats.orange.hit)}></button>
-      <button class="cat" data-cat="grey" aria-label="Despertar al gato gris" style={pctRect(cats.grey.hit)}></button>
-      <div class="bubble" data-bubble="orange" style={`left:${(cats.orange.x / W) * 100}%;top:${((cats.orange.y - 20) / H) * 100}%`} hidden>miau</div>
+      <button class="clock-btn" data-time type="button" aria-label={fill(tr.clockAria, { t: tr.times[0].toLowerCase() })} style={pctRect({ x: 158, y: 16, w: 17, h: 17 })}></button>
+      <button class="cat" data-cat="orange" aria-label={tr.catOrange} style={pctRect(cats.orange.hit)}></button>
+      <button class="cat" data-cat="grey" aria-label={tr.catGrey} style={pctRect(cats.grey.hit)}></button>
+      <div class="bubble" data-bubble="orange" style={`left:${(cats.orange.x / W) * 100}%;top:${((cats.orange.y - 20) / H) * 100}%`} hidden>{lang === "en" ? "meow" : "miau"}</div>
       <div class="bubble" data-bubble="grey" style={`left:${((cats.grey.x + 8) / W) * 100}%;top:${((cats.grey.y - 22) / H) * 100}%`} hidden>mrrr?</div>
     </div>
   </div>
 
   <div class="room-hud">
     <p class="room-caption">
-      <span class="desk-hint"><span class="kbd">←</span><span class="kbd">→</span> o pasa el ratón por los objetos.</span>
-      <span class="touch-hint">Desliza para ver toda la habitación y toca un objeto.</span>
+      <span class="desk-hint"><span class="kbd">←</span><span class="kbd">→</span> {tr.deskHint}</span>
+      <span class="touch-hint">{tr.touchHint}</span>
       <span class="sep">·</span>
       <button class="time-btn" data-time type="button">
-        <span data-time-label>Hora real</span>
+        <span data-time-label>{tr.times[0]}</span>
       </button>
     </p>
-    <nav class="room-nav" aria-label="Secciones">
-      {hotspots.map((h) => <a href={h.href} data-nav={h.id}>{h.label}</a>)}
+    <nav class="room-nav" aria-label={tr.roomNav}>
+      {links.map((h) => <a href={h.href} data-nav={h.id}>{h.label}</a>)}
     </nav>
   </div>
 </section>
@@ -80,7 +88,8 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
 
   // Hora: real, o la que elijas con el botón (día → atardecer → noche).
   const overrides = [null, 12, 19, 23] as const;
-  const labels = ["Hora real", "Mediodía", "Atardecer", "Noche"];
+  const i18n = JSON.parse(document.querySelector<HTMLElement>("[data-i18n]")!.dataset.i18n!) as { times: string[]; clockAria: string };
+  const labels = i18n.times;
   let mode = 0;
   const timeLabel = document.querySelector<HTMLElement>("[data-time-label]")!;
   const clockBtn = root.querySelector<HTMLButtonElement>(".clock-btn")!;
@@ -89,7 +98,7 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
     btn.addEventListener("click", () => {
       mode = (mode + 1) % overrides.length;
       timeLabel.textContent = labels[mode];
-      clockBtn.setAttribute("aria-label", `Cambiar la hora (ahora: ${labels[mode].toLowerCase()})`);
+      clockBtn.setAttribute("aria-label", i18n.clockAria.replace("{t}", labels[mode].toLowerCase()));
       updateClock();
     });
   function updateClock() {
@@ -113,10 +122,11 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
     })
     .catch(() => {});
 
-  // Escala entera: píxeles nítidos.
+  // Escala entera: píxeles nítidos. Solo en pantallas estrechas y verticales (móvil)
+  // la habitación es más ancha que la pantalla y se desliza; si no, cabe entera y centrada.
   function fit() {
-    const portrait = innerHeight > innerWidth * 1.1;
     const availW = scroller.clientWidth;
+    const portrait = innerHeight > innerWidth * 1.1 && availW < 720;
     const availH = Math.max(240, innerHeight - (portrait ? 220 : 170));
     let k = portrait ? availH / H : Math.min(availW / W, availH / H);
     k = k >= 1 ? Math.floor(k) : k;
@@ -207,7 +217,7 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
         const l = a.getBoundingClientRect();
         (ox = l.left + l.width / 2), (oy = l.top + l.height / 2);
       }
-      wipeOut(ox, oy, 560).then(() => {
+      wipeOut(ox, oy, 320).then(() => {
         markWipe();
         location.href = a.href;
       });
@@ -255,19 +265,17 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
     width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
-    display: grid;
+    display: flex;
     justify-content: safe center;
     scrollbar-width: thin;
   }
   .room {
     position: relative;
+    flex: none;
     width: min(100%, 1280px);
     aspect-ratio: 16 / 9;
     border-radius: 6px;
-    box-shadow:
-      0 0 0 4px var(--ink-2),
-      0 0 0 6px var(--line),
-      0 24px 60px -20px rgb(0 0 0 / 0.6);
+    box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.6);
   }
   canvas,
   .room-static {
@@ -398,6 +406,7 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
     }
   }
   .sep {
+    display: inline-block;
     margin-inline: 0.5em;
   }
   .time-btn {
@@ -441,7 +450,7 @@ import { hotspots, pct, pctRect, cats, W, H } from "../room/scene";
   }
   .room.zoom canvas {
     transform-origin: var(--fx) var(--fy);
-    animation: zoom-in 0.6s cubic-bezier(0.55, 0, 0.85, 0.35) forwards;
+    animation: zoom-in 0.34s cubic-bezier(0.55, 0, 0.85, 0.35) forwards;
   }
   .room.zoom .hotspot-label,
   .room.zoom .bubble {

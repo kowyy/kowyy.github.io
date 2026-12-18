@@ -76,7 +76,7 @@ function run(duration: number, step: (p: number) => void) {
 }
 
 /** Cubre la pantalla desde (x, y). Deja la capa puesta: la página se va a cambiar. */
-export function wipeOut(x = innerWidth / 2, y = innerHeight / 2, duration = 520) {
+export function wipeOut(x = innerWidth / 2, y = innerHeight / 2, duration = 320) {
   const { cv, paint } = layer(x, y);
   paint(() => 0);
   document.body.append(cv);
@@ -95,7 +95,7 @@ export function markWipe() {
 }
 
 /** Destapa la página si viene de una transición (html.wipe-in). */
-export function wipeIn(duration = 560) {
+export function wipeIn(duration = 340) {
   const html = document.documentElement;
   if (!html.classList.contains("wipe-in")) return;
   // si el script llega tarde, la capa CSS ya se ha apartado sola: no volver a tapar

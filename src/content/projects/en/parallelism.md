@@ -1,10 +1,10 @@
 ---
 title: "Parallelism"
-description: "3D Ray Tracing Renderer sequential to parallelism."
+description: "How I turned a sequential C++ ray tracer into a parallel renderer with Intel TBB."
 date: 2025-12-18
-area: "Sistemas"
+area: "Systems"
 stack: ["C++", "Intel TBB"]
-tags: ["paralelismo", "rendimiento", "ray tracing", "uni"]
+tags: ["parallelism", "performance", "ray tracing", "uni"]
 ---
 
 
@@ -49,12 +49,12 @@ struct RenderJob {
     // Thread-safe RNG initialization
     tbb::enumerable_thread_specific<std::mt19937_64> ray_rngs;
     tbb::enumerable_thread_specific<std::mt19937_64> material_rngs;
-    
+
     void init_rngs() {
         // Pre-generated seeds for reproducibility
         std::vector<std::uint64_t> ray_seeds;
         std::vector<std::uint64_t> material_seeds;
-        
+
         ray_rngs = tbb::enumerable_thread_specific<std::mt19937_64>([this] {
             static std::atomic<size_t> counter{0};
             size_t idx = counter++ % this->ray_seeds.size();
@@ -73,10 +73,10 @@ class RenderTask {
     void operator()(tbb::blocked_range<int> const& r) const {
         // Access thread-local RNGs without locks
         ThreadLocalRNGs local_rngs{
-            &job->ray_rngs.local(), 
+            &job->ray_rngs.local(),
             &job->material_rngs.local()
         };
-        
+
         // Process assigned scanlines
         for (int j = r.begin(); j != r.end(); ++j) {
             for (int i = 0; i < image_width; ++i) {
@@ -102,11 +102,11 @@ void render_loop(RenderJob& job) {
             static_cast<size_t>(job.cfg.get_num_threads())
         );
     }
-    
+
     // Configurable grain size and partitioner
     int grain = job.cfg.get_grain_size();
     tbb::blocked_range<int> range(0, height, static_cast<size_t>(grain));
-    
+
     std::string partitioner = job.cfg.get_partitioner();
     if (partitioner == "static") {
         tbb::parallel_for(range, task, tbb::static_partitioner());
@@ -151,14 +151,14 @@ The core rendering algorithm remains the same across all implementations:
 ```cpp
 color ray_color(ray const& r, scene const& scn, int depth, RNG& rng) {
     if (depth <= 0) return color{0,0,0};
-    
+
     if (scn.hit(r, t_min, t_max, rec)) {
         if (rec.mat_ptr->scatter(r, rec, scattered, rng)) {
             return attenuation * ray_color(scattered, scn, depth-1, rng);
         }
         return color{0,0,0};
     }
-    
+
     // Background gradient
     return lerp(background_light, background_dark, t);
 }

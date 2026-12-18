@@ -116,6 +116,9 @@ h3 {
   width: min(100% - 2.5rem, 72rem);
   margin-inline: auto;
 }
+[hidden] {
+  display: none !important;
+}
 .visually-hidden {
   position: absolute;
   width: 1px;
