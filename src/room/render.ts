@@ -2,7 +2,7 @@
 // Todo lo que hay aquí es un "placeholder" procedural: si existe un sprite en
 // public/sprites/ (ver public/sprites/README.md) se dibuja ese en su lugar.
 
-import { W, H, hotspots, cats, type Hotspot } from "./scene";
+import { W, H, deskDepth, hotspots, cats, type Hotspot } from "./scene";
 
 export const P = {
   ink: "#1a1626", ink2: "#262036",
@@ -552,6 +552,21 @@ function petCorner(s: State) {
   bowl(s, 87, 130, P.blue, P.blueDark, true);
 }
 
+function deskShadows() {
+  // La sombra se proyecta hacia la derecha, en dirección opuesta a la ventana.
+  const shade = "rgba(91, 48, 34, 0.18)";
+  const contact = "rgba(69, 37, 31, 0.38)";
+  r(177, 123, 97, 2, shade);
+  r(174, 125, 102, 3, shade);
+  r(177, 128, 27, 1, shade);
+  r(220, 128, 43, 2, shade);
+  r(268, 128, 7, 1, shade);
+  for (const x of [174, 268]) r(x, 128, 5, 1, contact);
+  r(221, 127, 9, 1, contact);
+  r(227, 128, 10, 1, contact);
+  for (const x of [238, 247, 256]) r(x, 128, 4, 1, contact);
+}
+
 function desk(s: State) {
   // mesa
   r(172, 98, 102, 4, P.woodLight);
@@ -1060,11 +1075,16 @@ function lighting(s: State) {
     l.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   };
   const night = s.phase === "night";
+  hole(56, 50, 40, 0.5);
+  l.save();
+  l.translate(0, deskDepth);
   hole(185, 88, (night ? 76 : 56) * flick, 1);
   if (night) hole(185, 98, 31, 0.85);
   hole(216, 76, 34, 0.7);
-  hole(56, 50, 40, 0.5);
+  l.restore();
   c.drawImage(lightCanvas, 0, 0);
+  c.save();
+  c.translate(0, deskDepth);
   // Halo cálido y haz que se abre sobre la mesa.
   const g = c.createRadialGradient(185, 81, 1, 185, 81, 39);
   g.addColorStop(0, night ? "rgba(255,209,127,0.38)" : "rgba(255,190,110,0.24)");
@@ -1077,6 +1097,7 @@ function lighting(s: State) {
     r(181 - spread, 78 + i, 9 + spread + Math.min(spread, 4), 1, `rgba(255,233,163,${alpha})`);
   }
   r(172, 98, 25, 1, night ? "#fff0ba" : P.lampLight);
+  c.restore();
 }
 
 // ---------- selección ----------
@@ -1118,12 +1139,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: State) {
   dust(s);
   sprite(s, "rug", 36, 145, rug);
   sprite(s, "plant", 152, 94, () => plant(s), 2, 2);
+  c.save();
+  c.translate(0, deskDepth);
+  deskShadows();
   sprite(s, "desk", 172, 98, () => desk(s));
   sprite(s, "lamp", 176, 76, () => lamp(s));
   sprite(s, "monitor", 194, 60, () => monitor(s, s.hover === "pc"));
   sprite(s, "mug", 186, 86, () => mug(s));
   sprite(s, "chair", 236, 82, chair);
   sprite(s, s.hover ? "player-look" : "player", 222, 66, () => person(s), 2, 6);
+  c.restore();
   sprite(s, "cats", 66, 132, () => cats2(s), 2, 2);
   lighting(s);
   const h = hotspots.find((h) => h.id === s.hover);

@@ -6,6 +6,9 @@
 export const W = 320;
 export const H = 180;
 
+// Distancia desde el rodapié hasta los apoyos del escritorio, en píxeles.
+export const deskDepth = 6;
+
 // Textos y enlaces de cada objeto: en src/i18n.ts (hotspots y routes).
 export type Hotspot = {
   id: "pc" | "shelf" | "board" | "door";
@@ -17,7 +20,7 @@ export type Hotspot = {
 };
 
 export const hotspots: Hotspot[] = [
-  { id: "pc", route: "projects", x: 192, y: 58, w: 48, h: 42 },
+  { id: "pc", route: "projects", x: 192, y: 58 + deskDepth, w: 48, h: 42 },
   { id: "shelf", route: "notes", x: 100, y: 34, w: 52, h: 94 },
   { id: "board", route: "about", x: 184, y: 8, w: 80, h: 44 },
   { id: "door", route: "contact", x: 278, y: 44, w: 36, h: 86 },
