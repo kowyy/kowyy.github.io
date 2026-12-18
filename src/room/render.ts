@@ -308,14 +308,77 @@ function shelf(s: State, hover: boolean) {
     r(x0 + 2, ry + 20, w - 4, 2, P.wood);
     r(x0 + 2, ry + 20, w - 4, 1, P.woodLight);
   });
-  // encima: planta colgante y portátil cerrado
-  r(x0 + 4, y0 - 8, 8, 8, P.cream);
-  r(x0 + 4, y0 - 8, 8, 1, "#fff");
-  r(x0 + 2, y0 - 12, 12, 4, P.green);
-  r(x0 + 1, y0 - 8, 2, 14, P.green);
-  r(x0 + 13, y0 - 8, 2, 9, P.greenDark);
-  r(x0 + 26, y0 - 3, 16, 3, P.greyDark);
-  r(x0 + 26, y0 - 3, 16, 1, P.grey);
+  terrarium(x0 + 4, y0 - 25);
+  rowletPlush(x0 + 27, y0 - 14);
+}
+
+function rowletPlush(x: number, y: number) {
+  const tan = "#e5c49e", shadow = "#c59b75", white = "#faf7f1", orange = "#eb874e";
+  // Cuerpo redondeado y barriga blanca.
+  r(x + 5, y, 5, 1, tan);
+  r(x + 3, y + 1, 9, 1, tan);
+  r(x + 2, y + 2, 11, 10, tan);
+  r(x + 1, y + 4, 13, 7, tan);
+  r(x, y + 7, 15, 5, tan);
+  r(x + 1, y + 12, 13, 1, shadow);
+  r(x + 3, y + 10, 9, 4, white);
+  for (const side of [-1, 1]) {
+    const cx = x + 7 + side * 3;
+    // Discos faciales y ojos bordados.
+    r(cx - 1, y + 2, 3, 6, white);
+    r(cx - 2, y + 3, 5, 4, white);
+    r(cx - 1, y + 5, 3, 1, P.ink2);
+    // Alas apoyadas a los lados y patas por delante de la barriga.
+    r(cx + side * 2, y + 10, 1, 2, shadow);
+    const foot = cx + side;
+    r(foot - 1, y + 11, 3, 3, orange);
+    r(foot - 2, y + 12, 5, 1, orange);
+    px(foot, y + 11, P.lamp);
+    px(foot, y + 13, "#cf6841");
+    // Dos hojas a modo de pajarita.
+    const leaf = cx - side;
+    r(leaf - 1, y + 8, 3, 2, P.teal);
+    px(leaf, y + 10, P.tealDark);
+  }
+  r(x + 7, y + 4, 1, 2, white);
+  r(x + 6, y + 6, 3, 1, orange);
+  px(x + 7, y + 7, orange);
+  px(x + 7, y + 9, P.tealDark);
+}
+
+function terrarium(x: number, y: number) {
+  // Cilindro de cristal, con el papel de la pared visible a través del fondo.
+  const glass = "#e0f3f6", rim = "#799ab0";
+  r(x + 1, y + 1, 10, 23, "rgba(224,248,242,0.28)");
+  r(x, y + 1, 1, 23, rim);
+  r(x + 11, y + 1, 1, 23, rim);
+  r(x + 1, y, 10, 1, glass);
+  r(x + 2, y + 1, 8, 1, "#9abbcc");
+  r(x + 1, y + 24, 10, 1, rim);
+
+  // Grava, tierra y musgo.
+  r(x + 1, y + 18, 10, 6, "#674638");
+  r(x + 1, y + 20, 10, 1, P.woodLight);
+  for (const dx of [2, 5, 6, 9]) px(x + dx, y + 23, "#ab7351");
+  r(x + 1, y + 16, 10, 3, P.greenDark);
+  r(x + 2, y + 16, 8, 2, P.green);
+  r(x + 5, y + 15, 4, 2, "#98bd56");
+  px(x + 3, y + 17, P.yellow);
+
+  // Tronco curvado y pequeñas ramas del ficus.
+  r(x + 4, y + 13, 3, 3, "#895438");
+  r(x + 6, y + 10, 2, 4, "#895438");
+  r(x + 4, y + 13, 2, 1, P.woodDark);
+  px(x + 3, y + 16, P.woodDark);
+  for (const [dx, dy] of [[5, 5], [2, 7], [7, 8], [4, 9], [2, 11], [7, 12]]) {
+    r(x + dx, y + dy, 3, 2, "#286348");
+    r(x + dx, y + dy - 1, 2, 2, P.greenDark);
+    px(x + dx, y + dy - 1, P.green);
+  }
+  r(x + 1, y + 2, 1, 9, glass);
+  r(x + 10, y + 3, 1, 4, glass);
+  r(x + 1, y + 14, 1, 9, "rgba(255,255,255,0.42)");
+  r(x + 2, y + 24, 6, 1, glass);
 }
 
 function clock(s: State) {
@@ -495,38 +558,27 @@ function desk(s: State) {
 
 function lamp(s: State) {
   const on = s.phase !== "day";
-  // Flexo cromado con dos pares de varillas y pivotes.
-  const metal = "#adb6c5", shine = "#e3ebf0", edge = "#47495c";
-  r(174, 96, 11, 2, edge);
+  // Brazos macizos de metal mate y articulaciones redondeadas.
+  const metal = "#85899f", shade = "#696b83", light = "#a9afbf";
+  r(174, 96, 11, 2, shade);
   r(175, 95, 9, 2, metal);
-  r(176, 95, 5, 1, shine);
-  r(178, 91, 2, 4, edge);
+  r(178, 91, 3, 4, metal);
   for (let i = 0; i < 16; i++) {
-    const x = 168 + Math.round(i * 0.65);
-    r(x, 76 + i, 2, 1, edge);
-    px(x, 76 + i, metal);
-    px(x + 3, 76 + i, P.greyDark);
+    r(169 + Math.floor(i / 2), 76 + i, 3, 1, metal);
+    r(170 + i, 76 - Math.floor(i / 2), 1, 3, metal);
   }
-  for (let i = 0; i < 16; i++) {
-    const y = 75 - Math.round(i / 2.5);
-    r(169 + i, y, 1, 2, edge);
-    px(169 + i, y, shine);
-    px(169 + i, y + 3, edge);
+  for (const [x, y] of [[170, 77], [178, 91], [184, 70]]) {
+    r(x - 2, y - 1, 5, 3, shade);
+    r(x - 1, y - 2, 3, 5, shade);
+    r(x - 1, y - 1, 3, 3, metal);
+    px(x, y, light);
   }
-  for (const [x, y] of [[169, 77], [179, 91], [183, 71]]) {
-    r(x - 1, y - 1, 3, 3, edge);
-    px(x, y, shine);
-  }
-  // Casquillo y pantalla abombada.
-  r(184, 67, 4, 6, edge);
-  r(185, 67, 2, 5, metal);
-  r(185, 68, 1, 3, shine);
-  for (let i = 0; i < 4; i++) {
-    r(184 - i, 72 + i, 4 + 2 * i, 1, edge);
-    r(185 - i, 72 + i, 2 + i, 1, metal);
-    px(185 - i, 72 + i, shine);
-  }
-  r(180, 76, 11, 1, edge);
+  r(184, 67, 4, 6, metal);
+  r(182, 72, 7, 4, metal);
+  r(181, 73, 9, 3, metal);
+  r(180, 75, 11, 2, shade);
+  r(181, 75, 8, 1, metal);
+  r(182, 73, 2, 2, light);
   r(181, 77, 9, 1, on ? P.lampLight : metal);
   if (on) r(183, 77, 5, 1, "#fffad9");
 }
