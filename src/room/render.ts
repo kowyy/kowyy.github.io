@@ -495,12 +495,40 @@ function desk(s: State) {
 
 function lamp(s: State) {
   const on = s.phase !== "day";
-  r(176, 95, 10, 3, P.greyDark);
-  r(180, 84, 2, 11, P.greyDark);
-  r(180, 84, 8, 2, P.greyDark);
-  r(184, 76, 10, 8, P.teal);
-  r(185, 77, 8, 1, "#7fd6cc");
-  r(186, 84, 6, 1, on ? P.lampLight : P.greyDark);
+  // Flexo cromado con dos pares de varillas y pivotes.
+  const metal = "#adb6c5", shine = "#e3ebf0", edge = "#47495c";
+  r(174, 96, 11, 2, edge);
+  r(175, 95, 9, 2, metal);
+  r(176, 95, 5, 1, shine);
+  r(178, 91, 2, 4, edge);
+  for (let i = 0; i < 16; i++) {
+    const x = 168 + Math.round(i * 0.65);
+    r(x, 76 + i, 2, 1, edge);
+    px(x, 76 + i, metal);
+    px(x + 3, 76 + i, P.greyDark);
+  }
+  for (let i = 0; i < 16; i++) {
+    const y = 75 - Math.round(i / 2.5);
+    r(169 + i, y, 1, 2, edge);
+    px(169 + i, y, shine);
+    px(169 + i, y + 3, edge);
+  }
+  for (const [x, y] of [[169, 77], [179, 91], [183, 71]]) {
+    r(x - 1, y - 1, 3, 3, edge);
+    px(x, y, shine);
+  }
+  // Casquillo y pantalla abombada.
+  r(184, 67, 4, 6, edge);
+  r(185, 67, 2, 5, metal);
+  r(185, 68, 1, 3, shine);
+  for (let i = 0; i < 4; i++) {
+    r(184 - i, 72 + i, 4 + 2 * i, 1, edge);
+    r(185 - i, 72 + i, 2 + i, 1, metal);
+    px(185 - i, 72 + i, shine);
+  }
+  r(180, 76, 11, 1, edge);
+  r(181, 77, 9, 1, on ? P.lampLight : metal);
+  if (on) r(183, 77, 5, 1, "#fffad9");
 }
 
 function monitor(s: State, hover: boolean) {
@@ -531,7 +559,7 @@ function monitor(s: State, hover: boolean) {
   r(x0 + 17, y0 + h + 2, 6, 6, P.ink2);
   r(x0 + 12, y0 + h + 7, 16, 2, P.ink2);
   r(206, 96, 26, 2, P.greyDark);
-  r(207, 96, 24, 1, P.grey);
+  for (let x = 207; x < 231; x += 3) r(x, 96, 2, 1, P.grey);
   // ratón
   r(236, 96, 3, 2, P.grey);
 }
@@ -554,118 +582,127 @@ function mug(s: State) {
 }
 
 function chair() {
-  r(256, 82, 4, 28, P.ink2);
-  r(236, 108, 24, 3, P.ink2);
-  r(246, 111, 3, 12, P.greyDark);
-  r(238, 123, 20, 2, P.greyDark);
-  px(238, 125, P.black);
-  px(257, 125, P.black);
+  // Respaldo acolchado, asiento y columna de altura regulable.
+  r(256, 83, 4, 25, P.ink2);
+  r(255, 84, 3, 18, P.sweaterLight);
+  r(256, 82, 3, 1, P.greyDark);
+  r(255, 84, 1, 13, P.greyDark);
+  r(237, 107, 22, 4, P.ink2);
+  r(236, 108, 22, 2, P.sweaterLight);
+  r(247, 111, 2, 10, P.grey);
+  r(246, 116, 4, 7, P.greyDark);
+  r(244, 122, 8, 2, P.greyDark);
+  r(238, 123, 20, 2, P.sweaterLight);
+  for (const x of [238, 247, 256]) {
+    r(x, 125, 3, 3, P.ink);
+    px(x + 1, 126, P.greyDark);
+  }
+}
+
+// El flequillo y los cascos cambian de posición al girar la cabeza.
+function portrait(y: number, looking: boolean, blink: boolean) {
+  r(241, y + 4, 11, 9, P.skin);
+  r(242, y + 13, 9, 1, P.skin);
+  r(243, y + 14, 6, 1, P.skin);
+  r(241, y + 1, 11, 1, P.hair);
+  r(240, y + 2, 13, 3, P.hair);
+  r(242, y, 3, 1, P.hair);
+  r(241, y + 2, 4, 1, P.hairLight);
+  px(245, y + 1, P.hairLight);
+  r(240, y + 5, 4, 1, P.hair);
+  px(242, y + 6, P.hairDark);
+  r(245, y + 5, 2, 1, P.hairDark);
+  r(239, y + 4, 2, 2, P.hair);
+  if (looking) {
+    // Tres cuartos: se ve el ojo lejano y el auricular queda más atrás.
+    r(250, y + 5, 3, 6, P.hair);
+    px(251, y + 11, P.hairDark);
+    r(243, y + 12, 2, 1, P.mouth);
+    px(245, y + 11, P.mouth);
+  } else {
+    r(249, y + 5, 4, 5, P.hair);
+    r(250, y + 10, 2, 1, P.hairDark);
+    px(240, y + 10, P.skin);
+    r(242, y + 12, 2, 1, P.mouth);
+  }
+  const ear = looking ? 249 : 246;
+  r(looking ? ear - 2 : ear, y, 4, 1, P.ink2);
+  r(ear + 1, y + 1, 2, 5, P.ink2);
+  r(ear, y + 6, 4, 5, P.ink2);
+  r(ear + 1, y + 7, 2, 3, P.sweaterLight);
+  px(ear + 1, y + 7, P.greyDark);
+
+  for (const x of looking ? [242, 246] : [242]) {
+    if (blink) r(x, y + 9, 2, 1, P.ink);
+    else {
+      r(x, y + 8, 2, 2, P.eye);
+      px(looking ? x + 1 : x, y + 9, P.ink);
+    }
+  }
 }
 
 function person(s: State) {
   const looking = s.hover !== null;
-  const typing = !looking && !s.reduced;
-  const t = s.t;
-  const breathe = s.reduced ? 0 : Math.floor(t / 900) % 2;
-  // piernas: vaqueros, muslo sobre la silla y espinilla hasta el suelo
-  r(229, 102, 24, 6, P.jeans);
-  r(229, 102, 24, 1, P.jeansLight);
-  r(229, 107, 22, 1, P.jeansDark);
-  r(227, 102, 7, 20, P.jeans);
-  r(227, 102, 1, 20, P.jeansLight);
-  r(233, 108, 1, 14, P.jeansDark);
-  r(228, 110, 5, 1, P.jeansDark); // costura de la rodilla
-  r(224, 121, 11, 3, P.black);
-  r(224, 121, 4, 1, "#3a3846");
-  // torso: jersey negro
-  r(240, 84 + breathe, 14, 22 - breathe, P.sweater);
-  r(240, 84 + breathe, 2, 22 - breathe, P.sweaterDark);
-  r(252, 86 + breathe, 2, 18, P.sweaterLight);
-  r(240, 104, 14, 2, P.sweaterDark); // elástico de abajo
-  r(243, 83 + breathe, 7, 2, P.sweaterLight); // cuello
-  // cabeza
-  const hy = 70 + breathe;
-  r(240, hy, 12, 13, P.skin);
-  r(244, hy + 12, 5, 1, P.skinDark); // cuello en sombra
+  const breathe = s.reduced ? 0 : Math.floor(s.t / 1500) % 2;
+  const y = 65 + breathe;
+
+  // Piernas escalonadas, con la más alejada en sombra.
+  r(225, 103, 17, 5, P.jeansDark);
+  r(225, 105, 5, 18, P.jeansDark);
+  r(221, 123, 9, 4, P.black);
+  r(223, 122, 7, 2, P.sweaterLight);
+  r(231, 102, 22, 6, P.jeans);
+  r(231, 103, 5, 11, P.jeans);
+  r(232, 113, 5, 10, P.jeans);
+  r(232, 102, 10, 1, P.jeansLight);
+  r(231, 104, 1, 7, P.jeansLight);
+  r(235, 107, 16, 1, P.jeansDark);
+  r(235, 108, 1, 7, P.jeansDark);
+  r(236, 115, 1, 7, P.jeansDark);
+  r(232, 120, 5, 2, P.jeansLight);
+  r(230, 123, 8, 4, P.black);
+  r(227, 125, 5, 2, P.black);
+  r(229, 124, 4, 1, P.greyDark);
+  r(227, 127, 11, 1, P.cream);
+
+  // Jersey de corte estrecho y cuello corto.
+  r(245, y + 15, 5, 4, P.skinDark);
+  r(244, y + 18, 8, 20 - breathe, P.sweater);
+  r(243, y + 20, 1, 16 - breathe, P.sweaterDark);
+  r(252, y + 21, 1, 16 - breathe, P.sweaterLight);
+  r(244, 102, 9, 2, P.sweaterDark);
+  r(245, y + 17, 6, 2, P.sweaterLight);
+  portrait(y + 2, looking, !s.reduced && s.t % 4100 >= 3980);
+
+  // El brazo del fondo alterna entre teclear y saludar.
+  const key = looking || s.reduced ? 0 : Math.floor(s.t / 155) % 2;
   if (looking) {
-    // de frente
-    r(240, hy - 3, 12, 1, P.hair);
-    r(239, hy - 2, 14, 4, P.hair);
-    r(239, hy + 2, 2, 3, P.hair);
-    r(251, hy + 2, 2, 3, P.hair);
-    r(241, hy + 2, 4, 1, P.hair); // flequillo a un lado, algo desigual
-    px(242, hy + 3, P.hair);
-    // un par de mechones sueltos
-    px(244, hy - 5, P.hair);
-    px(247, hy - 5, P.hairLight);
-    px(253, hy, P.hair);
-    // reflejos y sombras
-    r(241, hy - 2, 3, 1, P.hairLight);
-    px(242, hy - 3, P.hairLight);
-    r(246, hy - 1, 2, 1, P.hairLight);
-    px(250, hy - 2, P.hairLight);
-    px(245, hy + 1, P.hairDark);
-    r(247, hy + 1, 4, 1, P.hairDark);
-    px(239, hy + 4, P.hairDark);
-    px(252, hy + 4, P.hairDark);
-    r(242, hy + 5, 2, 2, P.eye);
-    r(247, hy + 5, 2, 2, P.eye);
-    px(243, hy + 6, P.ink);
-    px(247, hy + 6, P.ink);
-    r(245, hy + 9, 2, 1, P.mouth);
-    // auriculares
-    r(241, hy - 4, 10, 1, P.ink2);
-    px(240, hy - 3, P.ink2);
-    px(251, hy - 3, P.ink2);
-    r(237, hy + 3, 2, 5, P.ink2);
-    r(253, hy + 3, 2, 5, P.ink2);
+    const wave = s.reduced ? 0 : Math.round(Math.sin(s.t / 190));
+    r(234, 88, 10, 3, P.sweaterDark);
+    r(232, 83, 4, 8, P.sweater);
+    r(232, 82, 4, 2, P.sweaterLight);
+    r(232 + wave, 78, 4, 4, P.skin);
+    r(232 + wave, 77, 3, 2, P.skin);
+    r(233 + wave, 76, 2, 2, P.skin);
+    r(236 + wave, 79, 1, 2, P.skinDark);
   } else {
-    // de perfil, mirando al monitor: pelo corto
-    r(240, hy - 3, 11, 1, P.hair);
-    r(239, hy - 2, 14, 4, P.hair);
-    r(238, hy, 3, 2, P.hair); // flequillo hacia delante
-    r(249, hy + 2, 4, 6, P.hair); // lateral y nuca
-    r(251, hy + 8, 2, 1, P.hairDark);
-    // un par de mechones sueltos
-    px(242, hy - 4, P.hair);
-    px(243, hy - 4, P.hairLight);
-    px(253, hy - 1, P.hair);
-    px(237, hy + 1, P.hair);
-    // reflejos y sombras
-    r(241, hy - 2, 4, 1, P.hairLight);
-    px(244, hy - 3, P.hairLight);
-    px(250, hy - 1, P.hairLight);
-    r(241, hy + 2, 4, 1, P.hairDark);
-    px(239, hy + 1, P.hairDark);
-    r(252, hy + 3, 1, 4, P.hairDark);
-    const blink = Math.floor(t / 100) % 40 === 0;
-    if (blink) r(241, hy + 6, 2, 1, P.ink);
-    else {
-      r(241, hy + 5, 2, 2, P.eye);
-      px(241, hy + 6, P.ink);
-    }
-    px(239, hy + 7, P.skin); // nariz
-    r(240, hy + 9, 2, 1, P.mouth);
-    // auriculares: la diadema pasa por encima del pelo y baja por el lateral
-    // hasta el auricular, que tapa la oreja (a media cabeza, no en la nuca)
-    r(246, hy - 4, 4, 1, P.ink2);
-    r(247, hy - 3, 2, 5, P.ink2);
-    r(246, hy + 2, 4, 6, P.ink2);
-    r(247, hy + 3, 2, 4, "#3a3846");
-    px(247, hy + 3, P.greyDark);
+    r(226, 92, 18, 3, P.sweaterDark);
+    r(226, 92, 2, 3, P.sweaterLight);
+    r(222, 93 + key, 4, 2, P.skinDark);
+    px(222, 95 + key, P.skinDark);
   }
-  // brazos al teclado
-  const a = typing ? Math.floor(t / 120) % 2 : 0;
-  r(226, 92 + a, 16, 3, P.sweaterLight);
-  r(224, 92 + a, 3, 3, P.skin);
-  r(228, 95 - a, 14, 3, P.sweater);
-  r(226, 95 - a, 3, 2, P.skin);
-  if (looking) {
-    // saluda con la mano
-    const wave = s.reduced ? 0 : Math.round(Math.sin(t / 120));
-    r(234, 80, 3, 12, P.sweaterLight);
-    r(233 + wave, 76, 4, 4, P.skin);
-  }
+  // Manga en primer plano, con el codo apoyado en la mesa.
+  r(246, y + 21, 4, 11 - breathe, P.sweaterDark);
+  r(245, y + 21, 4, 10 - breathe, P.sweaterLight);
+  r(246, y + 20, 3, 1, P.sweaterLight);
+  r(246, y + 23, 3, 8 - breathe, P.sweater);
+  r(231, 94, 18, 4, P.sweater);
+  r(232, 94, 14, 1, P.sweaterLight);
+  r(231, 97, 17, 1, P.sweaterDark);
+  r(230, 94, 2, 4, P.sweaterLight);
+  r(226, 95 - key, 4, 2, P.skin);
+  px(225, 96 - key, P.skin);
+  px(228, 96 - key, P.skinDark);
 }
 
 function plant(s: State) {
@@ -943,16 +980,24 @@ function lighting(s: State) {
     l.fillStyle = g;
     l.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   };
-  hole(189, 92, 60 * flick, 0.95);
+  const night = s.phase === "night";
+  hole(185, 88, (night ? 76 : 56) * flick, 1);
+  if (night) hole(185, 98, 31, 0.85);
   hole(216, 76, 34, 0.7);
   hole(56, 50, 40, 0.5);
   c.drawImage(lightCanvas, 0, 0);
-  // toque cálido de la lámpara
-  const g = c.createRadialGradient(189, 92, 0, 189, 92, 52);
-  g.addColorStop(0, "rgba(255,190,110,0.22)");
+  // Halo cálido y haz que se abre sobre la mesa.
+  const g = c.createRadialGradient(185, 81, 1, 185, 81, 39);
+  g.addColorStop(0, night ? "rgba(255,209,127,0.38)" : "rgba(255,190,110,0.24)");
   g.addColorStop(1, "rgba(255,190,110,0)");
   c.fillStyle = g;
-  c.fillRect(120, 30, 140, 120);
+  c.fillRect(146, 42, 78, 78);
+  for (let i = 0; i <= 21; i++) {
+    const spread = Math.floor(i / 2);
+    const alpha = (night ? 0.34 : 0.17) * (1 - i / 30);
+    r(181 - spread, 78 + i, 9 + spread + Math.min(spread, 4), 1, `rgba(255,233,163,${alpha})`);
+  }
+  r(172, 98, 25, 1, night ? "#fff0ba" : P.lampLight);
 }
 
 // ---------- selección ----------
