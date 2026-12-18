@@ -717,41 +717,50 @@ function person(s: State) {
   r(229, 124, 4, 1, P.greyDark);
   r(227, 127, 11, 1, P.cream);
 
-  // Jersey de corte estrecho y cuello corto.
+  // Camisa blanca con cuello doblado y botones.
+  const white = "#fffefa", fabric = "#eef1f7", fold = "#d1d9e7", seam = "#9caac2";
   r(245, y + 15, 5, 4, P.skinDark);
-  r(244, y + 18, 8, 20 - breathe, P.sweater);
-  r(243, y + 20, 1, 16 - breathe, P.sweaterDark);
-  r(252, y + 21, 1, 16 - breathe, P.sweaterLight);
-  r(244, 102, 9, 2, P.sweaterDark);
-  r(245, y + 17, 6, 2, P.sweaterLight);
+  r(244, y + 18, 8, 20 - breathe, fabric);
+  r(243, y + 20, 1, 16 - breathe, fold);
+  r(252, y + 21, 1, 16 - breathe, fold);
+  r(244, 102, 9, 1, fold);
+  r(244, y + 18, 7, 1, seam);
+  r(245, y + 17, 6, 1, white);
+  r(244, y + 18, 3, 1, white);
+  px(245, y + 19, white);
+  for (const dy of [21, 25, 34]) px(244, y + dy, seam);
   portrait(y + 2, looking, !s.reduced && s.t % 4100 >= 3980);
 
   // El brazo del fondo alterna entre teclear y saludar.
   const key = looking || s.reduced ? 0 : Math.floor(s.t / 155) % 2;
   if (looking) {
     const wave = s.reduced ? 0 : Math.round(Math.sin(s.t / 190));
-    r(234, 88, 10, 3, P.sweaterDark);
-    r(232, 83, 4, 8, P.sweater);
-    r(232, 82, 4, 2, P.sweaterLight);
+    r(234, 88, 10, 3, fold);
+    r(232, 83, 4, 8, fold);
+    r(232, 84, 3, 6, fabric);
+    r(232, 82, 4, 2, white);
     r(232 + wave, 78, 4, 4, P.skin);
     r(232 + wave, 77, 3, 2, P.skin);
     r(233 + wave, 76, 2, 2, P.skin);
     r(236 + wave, 79, 1, 2, P.skinDark);
   } else {
-    r(226, 92, 18, 3, P.sweaterDark);
-    r(226, 92, 2, 3, P.sweaterLight);
+    r(226, 92, 18, 3, fold);
+    r(228, 93, 16, 1, seam);
+    r(226, 92, 2, 3, white);
     r(222, 93 + key, 4, 2, P.skinDark);
     px(222, 95 + key, P.skinDark);
   }
   // Manga en primer plano, con el codo apoyado en la mesa.
-  r(246, y + 21, 4, 11 - breathe, P.sweaterDark);
-  r(245, y + 21, 4, 10 - breathe, P.sweaterLight);
-  r(246, y + 20, 3, 1, P.sweaterLight);
-  r(246, y + 23, 3, 8 - breathe, P.sweater);
-  r(231, 94, 18, 4, P.sweater);
-  r(232, 94, 14, 1, P.sweaterLight);
-  r(231, 97, 17, 1, P.sweaterDark);
-  r(230, 94, 2, 4, P.sweaterLight);
+  r(246, y + 21, 4, 11 - breathe, fold);
+  r(245, y + 21, 4, 10 - breathe, white);
+  r(246, y + 20, 3, 1, white);
+  r(246, y + 23, 3, 8 - breathe, fabric);
+  r(231, 94, 18, 4, fabric);
+  r(232, 94, 14, 1, white);
+  r(231, 97, 17, 1, fold);
+  r(232, 94, 1, 4, fold);
+  r(230, 94, 2, 4, white);
+  px(231, 96, seam);
   r(226, 95 - key, 4, 2, P.skin);
   px(225, 96 - key, P.skin);
   px(228, 96 - key, P.skinDark);
