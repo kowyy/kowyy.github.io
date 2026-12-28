@@ -1,0 +1,80 @@
+---
+// Recorrido en postorden de mydu. b/copia es un enlace duro a a/datos (mismo inodo).
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+import type { Lang } from "../../i18n";
+const es = (Astro.props as { lang: Lang }).lang === "es";
+const tr = es
+  ? { t: "El tamaño sube por la recursión", c: "a/datos y b/copia son dos nombres del mismo inodo de 1024 KiB. disperso mide 100 MiB y no ocupa ningún bloque. Cada directorio ocupa 0 KiB en este ejemplo.", s: "Paso", once: "Contar cada inodo una sola vez", n: ["proyecto", "a", "b", "datos", "copia", "disperso"], pr: "Salida", l: ["entra en", "suma", "ya contado:", "imprime"] }
+  : { t: "The size climbs back up the recursion", c: "a/data and b/copy are two names for the same 1024 KiB inode. sparse is 100 MiB long and uses no blocks. Every directory takes 0 KiB in this example.", s: "Step", once: "Count each inode only once", n: ["project", "a", "b", "data", "copy", "sparse"], pr: "Output", l: ["enter", "add", "already counted:", "print"] };
+const pos = [[300, 32], [130, 110], [330, 110], [130, 188], [330, 188], [510, 110]];
+const edges = [[0, 1], [0, 2], [0, 5], [1, 3], [2, 4]];
+const ino = ["", "", "", "inodo 7314", "inodo 7314", "inodo 7315"].map((s) => (es ? s : s.replace("inodo", "inode")));
+---
+<du-walk data-names={tr.n.join()} data-l={tr.l.join("|")}>
+  <Figure title={tr.t} caption={tr.c}>
+    <div class="pan" tabindex="0"><svg viewBox="0 0 620 224" role="img" aria-label={tr.t}>
+      {edges.map(([a, b]) => <path d={`M${pos[a][0]} ${pos[a][1]}L${pos[b][0]} ${pos[b][1]}`} stroke="var(--line)" stroke-width="2" />)}
+      {pos.map(([x, y], i) => <g data-node><rect x={x - 66} y={y - 21} width="132" height="42" rx={i < 3 ? 4 : 21} /><text x={x} y={ino[i] ? y - 3 : y + 5} text-anchor="middle">{tr.n[i]}{i < 3 ? "/" : ""}</text>{ino[i] && <text class="ino" x={x} y={y + 13} text-anchor="middle">{ino[i]}</text>}<text class="sum" x={x + 70} y={y - 9}></text></g>)}
+    </svg></div>
+    <div slot="controls" class="controls">
+      <Slider label={tr.s} name="step" min={0} max={9} value={0} />
+      <label class="once"><input type="checkbox" /> {tr.once}</label>
+      <output class="reading" aria-live="polite"></output>
+      <pre class="reading" aria-label={tr.pr}></pre>
+    </div>
+  </Figure>
+</du-walk>
+<style is:global>
+  du-walk { display: block; }
+  du-walk svg text { font: 13px var(--font-mono); fill: var(--text); }
+  du-walk svg .ino { font-size: 10.5px; fill: var(--muted); }
+  du-walk svg .sum { fill: var(--accent); }
+  du-walk [data-node] rect { fill: var(--paper); stroke: var(--accent-2); stroke-width: 1.4; }
+  du-walk [data-node].open rect { fill: var(--surface-2); }
+  du-walk [data-node].now rect { stroke: var(--accent); stroke-width: 2.8; }
+  du-walk .once { display: flex; gap: .5rem; align-items: center; font-size: .92rem; cursor: pointer; }
+  .prose du-walk pre { margin: 0; padding: .6rem .8rem; min-height: 6.4em; border-radius: 0; }
+  /* en el móvil el dibujo se desplaza de lado: encogido, su texto no se lee */
+  @media (max-width: 560px) { du-walk .pan { overflow-x: auto; } du-walk .pan svg { min-width: 34rem; max-width: none; } }
+</style>
+<script>
+  for (const el of document.querySelectorAll<HTMLElement>("du-walk")) {
+    const names = el.dataset.names!.split(","), l = el.dataset.l!.split("|"), up = [-1, 0, 0, 1, 2, 0], kib = [0, 0, 0, 1024, 1024, 0];
+    // [acción, nodo]: entrar, sumar archivo, salir
+    const ops: ["in" | "file" | "out", number][] = [["in", 0], ["in", 1], ["file", 3], ["out", 1], ["in", 2], ["file", 4], ["out", 2], ["file", 5], ["out", 0]];
+    const path = (i: number): string => (up[i] < 0 ? names[i] : `${path(up[i])}/${names[i]}`);
+    const step = el.querySelector<HTMLInputElement>("[name=step]")!, once = el.querySelector<HTMLInputElement>(".once input")!;
+    const nodes = [...el.querySelectorAll("[data-node]")], out = el.querySelector("output")!, pre = el.querySelector("pre")!;
+    const draw = () => {
+      const sum = Array(6).fill(0), open = new Set<number>(), shown = new Set<number>(), print: string[] = [];
+      let msg = "—", now = -1;
+      ops.slice(0, step.valueAsNumber).forEach(([op, i]) => {
+        now = i;
+        shown.add(i);
+        if (op === "in") { open.add(i); msg = `${l[0]} ${path(i)}`; }
+        else if (op === "file") {
+          const skip = once.checked && i === 4;
+          sum[i] = skip ? 0 : kib[i];
+          sum[up[i]] += sum[i];
+          msg = skip ? `${l[2]} ${path(i)}` : `${l[1]} ${kib[i]} KiB · ${path(i)}`;
+        } else {
+          open.delete(i);
+          print.push(`${String(sum[i]).padEnd(6)}${path(i)}`);
+          if (up[i] >= 0) sum[up[i]] += sum[i];
+          msg = `${l[3]} ${sum[i]} KiB · ${path(i)}`;
+        }
+      });
+      nodes.forEach((n, i) => {
+        n.classList.toggle("open", open.has(i));
+        n.classList.toggle("now", now === i);
+        n.querySelector(".sum")!.textContent = shown.has(i) ? String(sum[i]) : "";
+      });
+      out.textContent = msg;
+      pre.textContent = print.join("\n") || " ";
+    };
+    step.addEventListener("input", draw);
+    once.addEventListener("change", draw);
+    draw();
+  }
+</script>

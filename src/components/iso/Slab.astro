@@ -1,0 +1,24 @@
+---
+// Pieza con grosor: apila copias del contorno a lo largo de la normal. Primero van
+// los trazos y luego los rellenos, así que solo queda visible la silueta exterior.
+import type { Matrix } from "../../lib/iso";
+interface Props {
+  /** matriz de cada cara en la pose inicial */
+  m: Matrix;
+  /** cara en la que está la pieza */
+  p: string;
+  d: string;
+  /** base y grosor */
+  z?: number;
+  h?: number;
+  tone?: string;
+}
+const { m, p, d, z = 0, h = 0, tone = "" } = Astro.props;
+const steps = h ? Array.from({ length: Math.ceil(h) }, (_, i) => z + (i * h) / Math.ceil(h)) : [];
+---
+{steps.map((n) => <path class="edge" d={d} data-p={p} data-n={n} transform={m(p, n)} />)}
+{steps.map((n) => <path class="side" d={d} data-p={p} data-n={n} transform={m(p, n)} />)}
+<g data-p={p} data-n={z + h} transform={m(p, z + h)}>
+  <path class:list={["top", tone]} d={d} />
+  <slot />
+</g>

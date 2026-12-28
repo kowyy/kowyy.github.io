@@ -1,0 +1,104 @@
+---
+// Paralelismo: las filas de una imagen se reparten entre cuatro núcleos. La imagen es
+// un trazado de rayos de verdad, calculado aquí al compilar la web.
+import Plate from "./Plate.astro";
+import Slab from "../iso/Slab.astro";
+import Ray from "./Ray.astro";
+import { rr, sceneCamera, type Scene, type V3 } from "../../lib/iso";
+import type { Lang } from "../../i18n";
+interface Props { lang: Lang; mini?: boolean }
+const { lang, mini } = Astro.props;
+const alt = { es: "Una imagen de tres esferas partida en cuatro franjas de filas, cada una conectada a un núcleo del procesador", en: "An image of three spheres split into four bands of rows, each linked to a processor core" }[lang];
+
+const COLS = 64, ROWS = 40, C = 4, N = 4, BAND = ROWS / N;
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const unit = (a: V3) => add([0, 0, 0], a, 1 / Math.sqrt(dot(a, a)));
+const balls: { c: V3; r: number; hue: 0 | 1 }[] = [
+  { c: [0, 0, 5], r: 1, hue: 1 }, { c: [-1.9, -0.3, 5.8], r: 0.7, hue: 0 }, { c: [1.75, -0.45, 4.4], r: 0.55, hue: 0 },
+];
+const SUN = unit([-0.6, 0.9, -0.7]);
+type Hit = { t: number; n: V3; hue: 0 | 1; floor: boolean };
+function hit(o: V3, d: V3): Hit | null {
+  let best: Hit | null = null;
+  for (const b of balls) {
+    const oc = add(o, b.c, -1), k = dot(oc, d), q = k * k - dot(oc, oc) + b.r * b.r;
+    const t = -k - Math.sqrt(q);
+    if (q > 0 && t > 1e-3 && (!best || t < best.t)) best = { t, n: unit(add(add(o, d, t), b.c, -1)), hue: b.hue, floor: false };
+  }
+  const t = (-1 - o[1]) / d[1];
+  if (t > 1e-3 && (!best || t < best.t)) best = { t, n: [0, 1, 0], hue: 0, floor: true };
+  return best;
+}
+function shade(o: V3, d: V3, depth = 0): { v: number; hue: 0 | 1 } {
+  const h = hit(o, d);
+  if (!h) return { v: 0.16 + 0.3 * Math.max(0, d[1]), hue: 0 };
+  const p = add(o, d, h.t);
+  const light = hit(add(p, h.n, 1e-3), SUN) ? 0 : Math.max(0, dot(h.n, SUN));
+  let v = 0.12 + 0.72 * light;
+  if (h.floor) v *= ((Math.floor(p[0]) + Math.floor(p[2])) & 1 ? 0.45 : 0.85) * Math.exp(-h.t * 0.035);
+  else if (depth < 1) {
+    const r = add(d, h.n, -2 * dot(d, h.n));
+    v = 0.8 * v + 0.25 * shade(add(p, h.n, 1e-3), r, 1).v + 0.5 * Math.max(0, dot(unit(r), SUN)) ** 40;
+  }
+  return { v: Math.min(1, v), hue: h.hue };
+}
+const LEVELS = 9;
+// Cada franja, agrupada por color para que el SVG pese poco
+const bands = Array.from({ length: N }, (_, b) => {
+  const by = new Map<string, string>();
+  for (let j = 0; j < BAND; j++) {
+    const row = Array.from({ length: COLS }, (_, i) => {
+      const s = shade([0, 0.25, 0], unit([(i + 0.5 - COLS / 2) / 74, (ROWS / 2 - (b * BAND + j) - 0.5) / 74 - 0.06, 1]));
+      return `${s.hue}${Math.round(s.v * (LEVELS - 1))}`;
+    });
+    for (let i = 0; i < COLS; ) {
+      let e = i;
+      while (e < COLS && row[e] === row[i]) e++;
+      const w = (e - i) * C;
+      by.set(row[i], (by.get(row[i]) ?? "") + `M${(i - COLS / 2) * C} ${(j - BAND) * C}h${w}v${C}h${-w}z`);
+      i = e;
+    }
+  }
+  return [...by].map(([k, d]) => {
+    const t = Number(k[1]) / (LEVELS - 1);
+    const [lo, hi] = k[0] === "1" ? [[58, 30, 22], [255, 214, 150]] : [[17, 24, 34], [196, 244, 233]];
+    return { d, fill: `rgb(${lo.map((a, q) => Math.round(a + (hi[q] - a) * t)).join(" ")})` };
+  });
+});
+
+const H = BAND * C;
+const chip: V3 = [0, -205, 0];
+const scene: Scene = {
+  w: 800, h: 560,
+  planes: {
+    ...Object.fromEntries(bands.map((_, i) => [`b${i}`, { face: "up" as const, closed: 0, open: i * 34, at: [0, 0, 20 + (N - 1 - i) * H] as V3, to: [0, 0, 20 + (N - 1 - i) * (H + 12)] as V3 }])),
+    chip: { face: "flat", closed: 0, open: 0, at: chip },
+  },
+  closed: { yaw: -22, pitch: 22, s: 1.45, fx: 0, fy: -80, fz: 66 },
+  open: { yaw: -36, pitch: 28, s: 1.55, fx: 0, fy: -84, fz: 72 },
+  yaw: [-62, -8], pitch: [8, 50],
+};
+const cam = sceneCamera(scene, 1);
+const m = cam.matrix;
+const cx = (i: number) => -66 + i * 44;
+const pins = Array.from({ length: 11 }, (_, i) => `M${-80 + i * 16} -58v-9M${-80 + i * 16} 58v9`).join("") + Array.from({ length: 6 }, (_, i) => `M-104 ${-40 + i * 16}h-9M104 ${-40 + i * 16}h9`).join("");
+---
+<Plate {scene} {alt} {mini}>
+  {bands.map((b, i) => (
+    <Slab {m} p={`b${i}`} z={-5} h={5} d={rr(-COLS * C / 2 - 4, -H - 3, COLS * C + 8, H + 6, 3)} tone="screen">
+      {b.map((c) => <path d={c.d} fill={c.fill} />)}
+    </Slab>
+  ))}
+  <g data-p="chip" data-n="1" transform={m("chip", 1)}><path class="ink" d={pins} /></g>
+  <Slab {m} p="chip" h={8} d={rr(-104, -58, 208, 116, 7)} tone="tint" />
+  <Slab {m} p="chip" z={8} h={5} d={rr(-94, -40, 188, 80, 4)}>
+    {bands.map((_, i) => <path class="job" style={`--i:${i}`} d={rr(cx(i) - 18, -31, 36, 62, 3)} />)}
+  </Slab>
+  {bands.map((_, i) => <Ray {cam} from={["chip", cx(i), 0, 13]} to={[`b${i}`, -96 + i * 64, -H / 2]} />)}
+</Plate>
+
+<style is:global>
+  .iso .job { fill: var(--soft); stroke: var(--l); stroke-width: 1; animation: job 2.6s calc(var(--i) * 0.17s) infinite; }
+  @keyframes job { 0%, 80%, 100% { fill: var(--soft); } 15%, 60% { fill: var(--accent); } }
+</style>

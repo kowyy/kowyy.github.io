@@ -1,0 +1,61 @@
+---
+// Resultados de public/code/encryption/audit_probe.py
+import Figure from "../lab/Figure.astro";
+import type { Lang } from "../../i18n";
+const es = (Astro.props as { lang: Lang }).lang === "es";
+const tr = es
+  ? { t: "¿Qué acepta el sistema?", c: "Cada ataque se ejecutó contra una copia del código publicado y contra la verificación corregida. En naranja, los campos que cambia el atacante.",
+      d: ["Diseño original", "Diseño corregido"], ok: "Aceptada como válida", no: "Rechazada",
+      f: ["alumno", "nota cifrada", "claves envueltas", "firma", "firmante", "fecha", "versión"],
+      a: [["Cambiar un bit", [1], 0, "La etiqueta de GCM ya no coincide.", 0, "La etiqueta de GCM ya no coincide."],
+          ["Mover una nota", [0, 1, 2], 1, "La firma cubre la asignatura y la calificación, pero no de quién son. El 9,5 de Ana sirve para Bruno.", 0, "El alumno está dentro del mensaje firmado y no es Bruno."],
+          ["Firmarse un 10", [1, 2, 3, 4, 5], 1, "Bruno firma con su clave y se pone como firmante. Nadie comprueba que un firmante sea profesor.", 0, "El certificado de Bruno dice que es alumno."],
+          ["Deshacer una corrección", [1, 2, 3, 5, 6], 1, "La nota antigua sigue teniendo una firma auténtica y con menos de un año.", 0, "Hay una versión posterior registrada."]] }
+  : { t: "What does the system accept?", c: "Each attack was run against a copy of the published code and against the corrected check. In orange, the fields the attacker changes.",
+      d: ["Original design", "Corrected design"], ok: "Accepted as valid", no: "Rejected",
+      f: ["student", "encrypted grade", "wrapped keys", "signature", "signer", "date", "version"],
+      a: [["Flip one bit", [1], 0, "The GCM tag no longer matches.", 0, "The GCM tag no longer matches."],
+          ["Move a grade", [0, 1, 2], 1, "The signature covers the subject and the grade, but not whose they are. Ana's 9.5 works for Bruno.", 0, "The student is inside the signed message, and it isn't Bruno."],
+          ["Sign yourself a 10", [1, 2, 3, 4, 5], 1, "Bruno signs with his own key and names himself as the signer. Nobody checks that a signer is a professor.", 0, "Bruno's certificate says he is a student."],
+          ["Undo a correction", [1, 2, 3, 5, 6], 1, "The old grade still carries a genuine signature, less than a year old.", 0, "A later version is on record."]] };
+---
+<grade-attacks data-a={JSON.stringify(tr.a)} data-ok={tr.ok} data-no={tr.no}>
+  <Figure title={tr.t} caption={tr.c}>
+    <ul class="record">{tr.f.map((f, i) => <li data-field data-v={i === 6 ? "" : undefined}>{f}</li>)}</ul>
+    <p class="verdict" aria-live="polite"><b></b><span></span></p>
+    <div slot="controls" class="controls">
+      <div class="choices">{tr.a.map((a, i) => <button type="button" data-attack={i} aria-pressed={String(i === 1)}>{a[0]}</button>)}</div>
+      <div class="choices">{tr.d.map((d, i) => <button type="button" data-design={i} aria-pressed={String(i === 0)}>{d}</button>)}</div>
+    </div>
+  </Figure>
+</grade-attacks>
+<style is:global>
+  grade-attacks { display: block; }
+  .prose grade-attacks .record { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .prose grade-attacks .record li { margin: 0; padding: .45rem .7rem; font: .84rem var(--font-mono); background: var(--paper); border: 1px solid var(--accent-2); }
+  .prose grade-attacks .record li.hit { background: color-mix(in srgb, var(--accent) 22%, var(--paper)); border-color: var(--accent); }
+  grade-attacks .record li[hidden] { display: none; }
+  .prose grade-attacks .verdict { margin: 1rem 0 0; padding: .8rem 1rem; min-height: 6.4em; background: var(--paper); border: 1px solid var(--line); }
+  grade-attacks .verdict b { display: block; font: 500 1.15rem var(--font-pixel); color: var(--accent-2); }
+  grade-attacks .verdict.bad b { color: var(--accent-3); }
+</style>
+<script>
+  type Attack = [string, number[], number, string, number, string];
+  for (const el of document.querySelectorAll<HTMLElement>("grade-attacks")) {
+    const attacks: Attack[] = JSON.parse(el.dataset.a!), fields = [...el.querySelectorAll<HTMLElement>("[data-field]")];
+    const v = el.querySelector<HTMLElement>(".verdict")!;
+    let a = 1, d = 0;
+    const draw = () => {
+      const row = attacks[a], accepted = row[2 + 2 * d] === 1;
+      fields.forEach((f, i) => { f.classList.toggle("hit", row[1].includes(i)); if ("v" in f.dataset) f.hidden = d === 0; });
+      v.classList.toggle("bad", accepted);
+      v.querySelector("b")!.textContent = accepted ? el.dataset.ok! : el.dataset.no!;
+      v.querySelector("span")!.textContent = String(row[3 + 2 * d]);
+      el.querySelectorAll("[data-attack]").forEach((b, i) => b.setAttribute("aria-pressed", String(i === a)));
+      el.querySelectorAll("[data-design]").forEach((b, i) => b.setAttribute("aria-pressed", String(i === d)));
+    };
+    el.querySelectorAll<HTMLButtonElement>("[data-attack]").forEach((b, i) => (b.onclick = () => { a = i; draw(); }));
+    el.querySelectorAll<HTMLButtonElement>("[data-design]").forEach((b, i) => (b.onclick = () => { d = i; draw(); }));
+    draw();
+  }
+</script>

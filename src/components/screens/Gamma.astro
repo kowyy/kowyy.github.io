@@ -1,0 +1,37 @@
+---
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+---
+<screen-gamma>
+  <Figure title="La mitad de la luz no es 128" caption="A los lados, filas alternas blancas y negras: emiten la mitad de la luz del blanco. Aléjate o entorna los ojos y mueve el control hasta que el centro se confunda con los lados.">
+    <canvas height="120" role="img" aria-label="Franja central gris entre dos zonas de líneas blancas y negras"></canvas>
+    <div slot="controls" class="controls">
+      <Slider label="Código del centro" name="code" min={64} max={240} value={128} />
+      <div class="choices"><button type="button" data-code="128">128</button><button type="button" data-code="188">188</button></div>
+      <output class="reading"></output>
+    </div>
+  </Figure>
+</screen-gamma>
+<style>
+  screen-gamma { display: block; }
+  canvas { display: block; width: 100%; height: 120px; image-rendering: pixelated; }
+</style>
+<script>
+  for (const el of document.querySelectorAll("screen-gamma")) {
+    const c = el.querySelector("canvas")!, g = c.getContext("2d")!, input = el.querySelector("input")!, out = el.querySelector("output")!;
+    const draw = () => {
+      // un píxel del lienzo por píxel físico: si no, el navegador mezclaría las líneas por su cuenta
+      const dpr = devicePixelRatio || 1;
+      c.width = Math.round(c.clientWidth * dpr);
+      c.height = Math.round(120 * dpr);
+      for (let y = 0; y < c.height; y++) { g.fillStyle = y % 2 ? "#000" : "#fff"; g.fillRect(0, y, c.width, 1); }
+      const v = input.valueAsNumber, s = v / 255, lin = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      g.fillStyle = `rgb(${v} ${v} ${v})`;
+      g.fillRect(Math.round(c.width / 3), 0, Math.round(c.width / 3), c.height);
+      out.textContent = `código ${v} → ${(lin * 100).toFixed(1)} % de la luz`;
+    };
+    input.addEventListener("input", draw);
+    el.querySelectorAll<HTMLButtonElement>("[data-code]").forEach((b) => (b.onclick = () => { input.value = b.dataset.code!; input.dispatchEvent(new Event("input")); }));
+    new ResizeObserver(draw).observe(c);
+  }
+</script>

@@ -1,0 +1,205 @@
+---
+title: "Parallelism"
+description: "A C++ ray tracer split across cores with TBB. What speeds it up, what holds it back, and why its image changed on every run."
+date: 2025-12-18
+area: "Systems"
+stack: ["C++", "Intel TBB"]
+tags: ["parallelism", "performance", "ray tracing", "uni"]
+plate: rows
+summary: "A C++ ray tracer with Intel TBB: splitting rows across cores, false sharing and reproducible results. 3.9 times faster on 4 cores with 8 threads."
+---
+
+import RowCost from "../../../components/parallelism/RowCost.astro";
+import Schedule from "../../../components/parallelism/Schedule.astro";
+import Speedup from "../../../components/parallelism/Speedup.astro";
+import Bars from "../../../components/lab/Bars.astro";
+
+A ray tracer looks like the ideal case for splitting work. Each pixel is computed on its own and none needs another's result. In practice I wrote three versions of the same program: two sequential ones, with the image laid out differently in memory, and a parallel one with Intel TBB.
+
+Adding a `parallel_for` is the easy part. The interesting part is understanding **why it doesn't run eight times faster on eight threads**, and why the image never comes out identical twice in a row. That is what this article is about.
+
+The measurements come from a reduced tracer with the same structure, written so that each effect could be isolated. You can [download it](/code/parallelism/tracer_probe.cpp). The image is 480 × 270, with 12 samples per pixel, up to 8 bounces and 104 spheres, on an Intel Core i7-11370H (4 cores, 8 threads) with GCC 16.2.1 and `-O3 -march=native`.
+
+## The work to be split
+
+For each pixel, N rays are cast with a small random offset. Each ray finds the nearest sphere, bounces according to the material and carries on until it escapes to the sky or runs out of bounces. The pixel's colour is the average.
+
+$$
+\hat{L} = \frac{1}{N}\sum_{k=1}^{N} L_k
+\qquad
+\sigma(\hat{L}) = \frac{\sigma(L)}{\sqrt{N}}
+$$
+
+The second formula explains why so much power is needed. Noise falls with the **square root** of the number of samples. Halving it takes four times as many rays.
+
+Finding the hit goes through every sphere, so a ray with R bounces costs `O(R · spheres)`. And R depends on where it lands. A ray that leaves for the sky is done at once. One that gets caught between two mirrors uses up all eight bounces.
+
+<RowCost lang="en" />
+
+The top half of the image adds up to 265 ms and the bottom half to 561 ms. **The rows are independent, but they are not equal.** Everything that follows comes from that.
+
+## Splitting the rows
+
+The simplest way is to give each thread a contiguous block of the same size. The thread that gets the sky finishes early and sits watching. The total time is set by the slowest one:
+
+$$
+T = \max_i\, t_i \;\ge\; \frac{1}{p}\sum_i t_i
+$$
+
+Try both strategies. With the dynamic split, raise the rows per chunk and watch the imbalance come back.
+
+<Schedule lang="en" />
+
+### What TBB does inside
+
+TBB doesn't use a central queue like the one in the simulation. A `blocked_range` is halved recursively and each thread keeps its pending halves in its own double-ended queue. It works on the most recent ones, which are still in its cache. When it runs out, it **steals** the oldest one from another thread, which is usually the largest. Each steal therefore brings enough work for a good while, and steals are few.
+
+```cpp
+tbb::parallel_for(
+    tbb::blocked_range<int>(0, height, grain),
+    [&](auto const& r) {
+        for (int j = r.begin(); j != r.end(); ++j)
+            render_row(j);
+    },
+    tbb::auto_partitioner{});
+```
+
+The range's third argument is the **grain size**. A chunk can keep being split while it has more rows than that number. The partitioner decides whether to stop earlier:
+
+- `simple_partitioner` always splits down to the grain.
+- `auto_partitioner` starts with a few chunks and splits further when it detects steals.
+- `static_partitioner` hands work out to the threads up front and doesn't correct afterwards.
+
+| Grain | `static` | `auto` | `simple` |
+| --- | --- | --- | --- |
+| 1 | 249 ms | **205 ms** | 205 ms |
+| 4 | 252 ms | 208 ms | 210 ms |
+| 16 | 234 ms | 217 ms | 225 ms |
+| 50 | 252 ms | 253 ms | 251 ms |
+| 135 | 641 ms | 553 ms | 559 ms |
+
+The row for 50 is the most interesting: all three partitioners tie. With 270 rows, the halves are 135, then 67 or 68, then 33 or 34. It stops there, because 34 is already below 50. That makes **eight chunks for eight threads**, with nothing left to steal. A grain that is too large turns any dynamic partitioner into a fixed one. The right value depends on the image: with 1080 rows, that same 50 leaves 32 chunks.
+
+With a grain of 135 there are only two chunks. Six threads do nothing, and the time matches the 561 ms the bottom half cost.
+
+Here a row takes between 1 and 5 ms. Creating a task costs far less than that, so a grain of 1 is free. With iterations of a few nanoseconds the opposite would happen.
+
+## How far it can go
+
+<Speedup lang="en" />
+
+**Amdahl's law** sets a ceiling. If a fraction f of the program can't be split, the speedup with p threads is
+
+$$
+S(p) = \frac{1}{f + \dfrac{1-f}{p}}
+$$
+
+Solving for f gives the **Karp-Flatt** metric, which works out the serial fraction from the measured speedup:
+
+$$
+e = \frac{1/S - 1/p}{1 - 1/p}
+$$
+
+| Threads | Speedup | Efficiency | Karp-Flatt |
+| --- | --- | --- | --- |
+| 2 | 2.00 | 100% | 0.00 |
+| 4 | 3.56 | 89% | 0.04 |
+| 8 | 3.90 | 49% | 0.15 |
+
+If serial code were the limit, `e` would stay constant. **It grows, so something else is holding it back.** This processor has four cores and each one serves two threads. From the fifth on, threads share execution units. The tracer keeps those busy almost all the time, so a second thread per core adds little: going from 4 to 8 threads gains only 9%.
+
+Clock frequency also plays a part, since on a laptop it drops as more cores wake up. I haven't measured it separately, so I don't know how much of the gap between 3.56 and 4 is down to it.
+
+## The image that was never the same
+
+For randomness, one shared generator behind a lock would be correct and very slow. I used one generator per thread, each with a fixed seed prepared in advance:
+
+```cpp
+tbb::enumerable_thread_specific<std::mt19937_64> rngs([&] {
+    static std::atomic<std::size_t> next{0};
+    return std::mt19937_64{seeds[next++ % seeds.size()]};
+});
+```
+
+It is safe and needs no synchronisation while rendering. I took it for granted that fixed seeds would make the result reproducible. **They don't.** This is the digest of the pixels over five runs in a row:
+
+| Run | Generator per thread | Generator per row |
+| --- | --- | --- |
+| 1 | `c6de84892fae1d5a` | `f17c4ad84edd6a05` |
+| 2 | `413bba671c1514ac` | `f17c4ad84edd6a05` |
+| 3 | `1094b08ee39dba1a` | `f17c4ad84edd6a05` |
+| 4 | `c0856c4e21ff993d` | `f17c4ad84edd6a05` |
+| 5 | `08642ad118cc35db` | `f17c4ad84edd6a05` |
+
+The seeds are fixed, but the randomness a pixel receives depends on **which thread** computes it and **how many pixels that thread had already done**. Work stealing changes both on every run. There is no data race, and a race detector would find nothing. Every image is an equally valid estimate, just a different one.
+
+The fix is to tie randomness to the **work**, not the worker:
+
+```cpp
+for (int j = r.begin(); j != r.end(); ++j) {
+    std::mt19937_64 rng{mix(j)};   // the row decides the seed
+    render_row(j, rng);
+}
+```
+
+`mix` is a function that scatters bits well, so that rows 7 and 8 don't start from similar seeds. Initialising an `mt19937_64` fills about 2.5 KB of state. Doing it once per row goes unnoticed. Doing it per pixel would start to weigh, and there a counter-based generator such as Philox fits better, since it computes the k-th number directly from `(seed, k)`.
+
+Being able to repeat an exact image means two versions of the program can be compared byte by byte. Without that, a small bug is mistaken for noise.
+
+## What threads share by accident
+
+Suppose each thread counts its rays. A single atomic counter is correct. An array with one counter per thread looks better, because nobody touches anyone else's.
+
+<Bars title="Eight threads, four million additions each" caption="Median of 5 runs. All three versions use relaxed atomic operations and give the right result."
+  rows={[
+    { label: "One counter for everyone", value: 652, text: "652 ms" },
+    { label: "One counter per thread, side by side", value: 390, text: "390 ms", hot: true },
+    { label: "One counter per thread, each on its own cache line", value: 38, text: "38 ms" },
+  ]} />
+
+The middle bar is **false sharing**. Cores don't exchange variables but cache lines, 64 bytes long on this processor. All eight counters fit in one. To write, a core needs that line exclusively and invalidates everyone else's copy. The threads share no data, yet they fight over the same block of memory.
+
+```cpp
+struct alignas(64) Counter { std::atomic<long> value{0}; };
+```
+
+One word in the declaration and it runs ten times faster. In the tracer, each thread writes whole image rows of more than 11 KB. They can only meet on the line at the border between two chunks, which is why the buffer needs no special protection.
+
+## AoS or SoA
+
+The two sequential versions differed in how they stored the image. **AoS** (array of structures) puts each pixel's red, green and blue together. **SoA** (structure of arrays) uses one array per channel.
+
+I measured two passes over a 3840 × 2160 image in `float`, on one thread:
+
+| Operation | AoS | SoA |
+| --- | --- | --- |
+| Luminance, uses all three channels | 7.0 ms | 5.8 ms |
+| A single channel | 6.2 ms | 3.6 ms |
+
+If all three channels are used, the same bytes have to come from memory either way. SoA gains a little because vector instructions load eight reds in a row without having to separate them. With a single channel, two thirds of what AoS brings from memory goes unused.
+
+**In the tracer this barely matters.** Computing a 480 × 270 image costs 800 ms on one thread, and storing it means writing 3 MB once. The layout that could speed it up is that of the *spheres*, which are scanned in full at every bounce. Before changing a data structure, it pays to measure where the time goes.
+
+## What I would do now
+
+1. **A bounding volume hierarchy (BVH).** Grouping the spheres in a tree of boxes takes the cost per ray from linear to roughly logarithmic. With 104 spheres it would help. With a hundred thousand, no number of cores would make up for not having it.
+2. **Spheres in SoA**, testing several at once with vector instructions.
+3. **Splitting by square tiles** instead of rows, so that the rays in a chunk visit similar parts of the tree.
+
+The order is deliberate. First the algorithm, then the data, and threads last. Sharing avoidable work among four cores is an expensive way to go fast.
+
+## Reproducing it
+
+```bash
+g++ -O3 -march=native -std=c++20 tracer_probe.cpp -ltbb -o tracer_probe
+./tracer_probe scaling      # threads
+./tracer_probe grain        # partitioners and grain size
+./tracer_probe determinism  # image digests
+./tracer_probe sharing      # false sharing
+./tracer_probe layout       # AoS and SoA
+```
+
+Times will change with the processor. These are medians on a plugged-in laptop without a fixed clock frequency, so differences of a few milliseconds mean nothing.
+
+- [oneTBB · Documentation](https://uxlfoundation.github.io/oneTBB/)
+- [Ray Tracing in One Weekend](https://raytracing.github.io/books/RayTracingInOneWeekend.html)

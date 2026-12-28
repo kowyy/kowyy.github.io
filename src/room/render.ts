@@ -912,9 +912,9 @@ function rug() {
 
 // Gatos al estilo de la referencia: contorno en el tono de sombra del pelaje, cabeza grande de frente,
 // orejas con rosa, ojos grandes y rayas de atigrado.
-type Fur = { o: string; b: string; d: string; l: string; s: string; w: string; e: string };
-const ORANGE: Fur = { o: "#4a2618", b: "#d98a42", d: "#b86e30", l: "#eeb578", s: "#9c5524", w: "#f6d2a2", e: "#9bd15a" };
-const GREY: Fur = { o: "#24212c", b: "#7d7a88", d: "#66636f", l: "#a5a2b0", s: "#45424f", w: "#c9c6d2", e: "#e0d25a" };
+export type Fur = { o: string; b: string; d: string; l: string; s: string; w: string; e: string };
+export const ORANGE: Fur = { o: "#4a2618", b: "#d98a42", d: "#b86e30", l: "#eeb578", s: "#9c5524", w: "#f6d2a2", e: "#9bd15a" };
+export const GREY: Fur = { o: "#24212c", b: "#7d7a88", d: "#66636f", l: "#a5a2b0", s: "#45424f", w: "#c9c6d2", e: "#e0d25a" };
 
 // Leyenda: o contorno, b pelo, d sombra, l luz, s raya, w hocico/pecho claro,
 // p rosa (orejas), n nariz, e ojo, i pupila, k ojo cerrado.
@@ -932,7 +932,7 @@ const HEAD = [
   ".ooooooooo.",
 ];
 // Dormida: ojos cerrados.
-const HEAD_ZZZ = [
+export const HEAD_ZZZ = [
   ...HEAD.slice(0, 5),
   "obbbbbbbbbo",
   "obkkwnwkkbo",
@@ -941,7 +941,7 @@ const HEAD_ZZZ = [
 ];
 
 // Tumbado como un pan (26 × 11), la cabeza a la izquierda; la cola, rayada, por debajo.
-const LOAF = [
+export const LOAF = [
   "..........................",
   "..........................",
   "..........ooooooooooo.....",
@@ -956,7 +956,7 @@ const LOAF = [
 ];
 
 // Hecho una bola (22 × 11): lomo redondo, la cabeza apoyada delante.
-const BALL = [
+export const BALL = [
   "........oooooooo......",
   "......oobsbbbsbboo....",
   ".....obbsbbbsbbbsbo...",

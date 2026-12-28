@@ -1,8 +1,12 @@
 ---
+// Índice de proyectos por años. Al señalar uno, la ventana de al lado enseña su habitación:
+// la misma que tiene en la casa de la portada (src/house/stock.ts).
+import "../styles/listing.css";
 import Base from "../layouts/Base.astro";
-import ProjectCard from "../components/ProjectCard.astro";
+import Stage from "../components/Stage.astro";
 import { projects } from "../lib/content";
-import { t, type Lang } from "../i18n";
+import { t, fill, fmtDate, routes, type Lang } from "../i18n";
+import { plan } from "../house/stock";
 
 interface Props {
   lang: Lang;
@@ -18,50 +22,129 @@ const count = (xs: string[]) =>
   [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
 const areas = count(all.map((p) => p.data.area));
 const stacks = count(all.flatMap((p) => p.data.stack));
+// Tecnologías a la vista; las demás, detrás de un botón
+const TECH = 6;
+
+const rooms = new Map(plan(all).map(({ entry, id, wall, room }) => [entry.slug, { id, wall, room }]));
+const items = all
+  .map((p) => ({
+    p, floor: rooms.get(p.slug)!, href: `${routes.projects[lang]}/${p.slug}`, year: p.data.date.getUTCFullYear(),
+    text: p.data.summary ?? p.data.description, stack: p.data.stack.join(", "),
+  }))
+  .sort((a, b) => +b.p.data.date - +a.p.data.date);
+const years = [...new Set(items.map((x) => x.year))];
+const first = items[0];
+const metaOf = (x: (typeof items)[number]) => [x.stack, fmtDate(x.p.data.date, lang)].filter(Boolean).join(" · ");
 ---
 
 <Base title={tr.nav.projects} description={tr.projectsDesc}>
-  <div class="wrap page">
-    <header class="head">
-      <p class="kicker pixel">{tr.hotspots.pc.hint}</p>
+  <div class="wrap listing">
+    <header>
       <h1>{tr.nav.projects}</h1>
       <p class="sub">{tr.projectsSub}</p>
     </header>
+
+    {first && <Stage floor={first.floor} href={first.href} title={first.p.data.title} text={first.text} meta={metaOf(first)} />}
 
     <form class="filters" data-filters role="search" onsubmit="return false" data-count-of={tr.countOf} data-areas={JSON.stringify(areaMap)}>
       <label class="search">
         <span class="visually-hidden">{tr.search}</span>
         <input type="search" name="q" placeholder={tr.searchPh} autocomplete="off" />
       </label>
-      <fieldset>
-        <legend>{tr.area}</legend>
-        {areas.map(([a, n]) => <button type="button" class="chip" data-kind="area" data-value={a} aria-pressed="false">{a} <small>{n}</small></button>)}
-      </fieldset>
-      <fieldset>
-        <legend>{tr.tech}</legend>
-        {stacks.map(([s, n]) => <button type="button" class="chip" data-kind="stack" data-value={s} aria-pressed="false">{s} <small>{n}</small></button>)}
-      </fieldset>
+      <div class="group" role="group" aria-labelledby="f-area">
+        <span id="f-area">{tr.area}</span>
+        <div>
+          {areas.map(([a, n]) => <button type="button" class="pick" data-kind="area" data-value={a} aria-pressed="false">{a} <small>{n}</small></button>)}
+        </div>
+      </div>
+      <div class="group" role="group" aria-labelledby="f-tech">
+        <span id="f-tech">{tr.tech}</span>
+        <div>
+          {stacks.map(([s, n], i) => <button type="button" class="pick" data-kind="stack" data-value={s} data-extra={i >= TECH ? "" : undefined} hidden={i >= TECH} aria-pressed="false">{s} <small>{n}</small></button>)}
+          {stacks.length > TECH && <button type="button" class="pick more" data-more>{fill(tr.moreTech, { n: stacks.length - TECH })}</button>}
+        </div>
+      </div>
     </form>
 
-    <p class="result" aria-live="polite" data-result></p>
-    <div class="grid" data-grid>
-      {all.map((p) => <ProjectCard entry={p} lang={lang} />)}
+    <div>
+      <p class="result" aria-live="polite" data-result></p>
+      {years.map((y) => (
+        <section class="year" data-year>
+          <h2>{y}</h2>
+          <ol>
+            {items.filter((x) => x.year === y).map((x) => {
+              const d = x.p.data;
+              return (
+                <li
+                  data-card
+                  data-area={d.area}
+                  data-stack={d.stack.join("|")}
+                  data-search={[d.title, d.description, d.area, ...d.stack, ...d.tags].join(" ").toLowerCase()}
+                  data-floor={JSON.stringify(x.floor)}
+                  data-meta={metaOf(x)}
+                  data-on={x === first ? "" : undefined}
+                >
+                  <i class="window" aria-hidden="true"></i>
+                  <h3>
+                    <a href={x.href} lang={x.p.fallback ? x.p.lang : undefined}>{d.title}</a>
+                    {d.status !== "terminado" && <span class="flag state">{tr.status[d.status]}</span>}
+                    {d.draft && <span class="flag">{tr.draft}</span>}
+                    {x.p.fallback && <span class="flag state">{x.p.lang.toUpperCase()}</span>}
+                  </h3>
+                  <span class="area">{d.area}</span>
+                  <p class="text" lang={x.p.fallback ? x.p.lang : undefined}>{x.text}</p>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+      <p class="empty" data-empty hidden>
+        {tr.noMatch} <button type="button" class="link" data-clear>{tr.clearFilters}</button>
+      </p>
     </div>
-    <p class="empty" data-empty hidden>
-      {tr.noMatch} <button type="button" class="link" data-clear>{tr.clearFilters}</button>
-    </p>
   </div>
 </Base>
 
 <script>
+  import { mountStage, onPoint } from "../house/stage";
+
   const form = document.querySelector<HTMLFormElement>("[data-filters]")!;
   const areas = new Map<string, string>(Object.entries(JSON.parse(form.dataset.areas!)));
   const switcher = document.querySelector<HTMLAnchorElement>("[data-lang-switch]")!;
   const input = form.querySelector<HTMLInputElement>("input[name=q]")!;
-  const chips = [...form.querySelectorAll<HTMLButtonElement>("button.chip")];
+  const picks = [...form.querySelectorAll<HTMLButtonElement>("button[data-kind]")];
+  const more = form.querySelector<HTMLButtonElement>("[data-more]");
   const cards = [...document.querySelectorAll<HTMLElement>("[data-card]")];
+  const years = [...document.querySelectorAll<HTMLElement>("[data-year]")];
   const result = document.querySelector<HTMLElement>("[data-result]")!;
   const empty = document.querySelector<HTMLElement>("[data-empty]")!;
+
+  // La ventana: enseña la habitación del proyecto señalado
+  const aside = document.querySelector<HTMLElement>("[data-stage]");
+  let current = cards[0], marked = cards[0], point = (_: HTMLElement) => {};
+  const mark = (c: HTMLElement) => {
+    marked.removeAttribute("data-on");
+    c.setAttribute("data-on", "");
+    marked = c;
+  };
+  if (aside) {
+    const part = (k: string) => aside.querySelector<HTMLElement>(`[data-${k}]`)!;
+    const floors = new Map(cards.map((c) => [c, JSON.parse(c.dataset.floor!)]));
+    const stage = mountStage(aside.querySelector("canvas")!, floors.get(cards[0]));
+    point = (c) => {
+      if (c === current) return;
+      current = c;
+      const a = c.querySelector("a")!, lang = a.getAttribute("lang") ?? "";
+      (part("to") as HTMLAnchorElement).href = a.href;
+      part("title").textContent = a.textContent;
+      part("text").textContent = c.querySelector(".text")!.textContent;
+      part("meta").textContent = c.dataset.meta!;
+      for (const k of ["title", "text"]) lang ? (part(k).lang = lang) : part(k).removeAttribute("lang");
+      stage.show(floors.get(c));
+    };
+    onPoint(cards, (c) => point(c), mark);
+  }
 
   // Estado en la URL: /proyectos?area=Sistemas&stack=C%2B%2B&q=tbb se puede compartir
   const url = new URL(location.href);
@@ -70,6 +153,7 @@ const stacks = count(all.flatMap((p) => p.data.stack));
     stack: new Set(url.searchParams.getAll("stack")),
   };
   input.value = url.searchParams.get("q") ?? "";
+  let expanded = false;
 
   function apply() {
     const q = input.value.trim().toLowerCase();
@@ -83,13 +167,22 @@ const stacks = count(all.flatMap((p) => p.data.stack));
       c.hidden = !ok;
       if (ok) shown++;
     }
-    for (const b of chips)
-      b.setAttribute("aria-pressed", String(sel[b.dataset.kind as "area" | "stack"].has(b.dataset.value!)));
+    for (const y of years) y.hidden = !y.querySelector("[data-card]:not([hidden])");
+    for (const b of picks) {
+      const on = sel[b.dataset.kind as "area" | "stack"].has(b.dataset.value!);
+      b.setAttribute("aria-pressed", String(on));
+      if (b.dataset.extra !== undefined) b.hidden = !on && !expanded;
+    }
     const filtered = sel.area.size || sel.stack.size || q;
     result.textContent = filtered
       ? form.dataset.countOf!.replace("{n}", String(shown)).replace("{total}", String(cards.length))
       : "";
     empty.hidden = shown > 0;
+    if (shown && current.hidden) {
+      const c = cards.find((c) => !c.hidden)!;
+      mark(c);
+      point(c);
+    }
     const u = new URL(location.href);
     u.search = "";
     sel.area.forEach((a) => u.searchParams.append("area", a));
@@ -101,12 +194,18 @@ const stacks = count(all.flatMap((p) => p.data.stack));
     switcher.search = u.search;
   }
 
-  for (const b of chips)
+  for (const b of picks)
     b.addEventListener("click", () => {
       const set = sel[b.dataset.kind as "area" | "stack"];
       set.has(b.dataset.value!) ? set.delete(b.dataset.value!) : set.add(b.dataset.value!);
       apply();
     });
+  more?.addEventListener("click", () => {
+    expanded = true;
+    more.hidden = true;
+    apply();
+    picks.find((b) => b.dataset.extra !== undefined)?.focus();
+  });
   input.addEventListener("input", apply);
   document.querySelector("[data-clear]")!.addEventListener("click", () => {
     sel.area.clear();
@@ -118,82 +217,47 @@ const stacks = count(all.flatMap((p) => p.data.stack));
 </script>
 
 <style>
-  .page {
-    padding-top: 2.5rem;
-  }
-  .kicker {
-    margin: 0;
-    color: var(--accent-2);
-  }
-  h1 {
-    margin: 0.1rem 0 0.4rem;
-  }
-  .sub {
-    margin: 0;
-    color: var(--muted);
-  }
-  .filters {
+  .year { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); padding-top: 0.75rem; border-top: 1px solid var(--line); }
+  .year + .year { margin-top: 1.5rem; }
+  h2 { position: sticky; top: 4.5rem; align-self: start; margin: 0; padding-block: 0.65rem; color: var(--muted); font: 1.05rem/1.4 var(--font-mono); }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li {
+    position: relative;
     display: grid;
-    gap: 0.75rem;
-    margin-block: 2rem 1rem;
-    padding: 1rem;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-  }
-  .search input {
-    width: 100%;
-    padding: 0.55rem 0.8rem;
-    font: inherit;
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-  .search input:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-  fieldset {
-    display: flex;
-    flex-wrap: wrap;
+    grid-template-columns: 12px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
+    column-gap: 0.85rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 4px;
   }
-  legend {
-    float: left;
-    min-width: 6.5rem;
-    margin-right: 0.3rem;
-    color: var(--muted);
-    font-size: 0.85rem;
+  h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.65rem; margin: 0; font-size: 1.15rem; font-weight: 600; line-height: 1.35; }
+  h3 a { color: var(--text); text-decoration: none; }
+  h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  h3 a:focus-visible { outline: none; }
+  h3 a:focus-visible::after { outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .state { color: var(--accent); }
+  .area { color: var(--muted); font-size: 0.92rem; }
+  /* una ventana por proyecto: se enciende la del que se está viendo */
+  .window {
+    width: 12px;
+    height: 12px;
+    background: linear-gradient(var(--bg) 0 0) 50% / 2px 100% no-repeat, linear-gradient(var(--bg) 0 0) 50% / 100% 2px no-repeat, var(--line);
   }
-  .chip small {
-    opacity: 0.7;
+  @media (min-width: 860px) {
+    /* se enciende al momento y se apaga con una estela corta: así acompaña al ratón */
+    li, .window { transition: background-color 0.22s ease-out; }
+    :global(html.js) li[data-on], :global(html.js) li[data-on] .window { transition-duration: 0s; }
+    :global(html.js) li[data-on] { background-color: var(--surface-2); }
+    :global(html.js) li[data-on] .window { background-color: var(--accent); }
+    /* a la vista, en la ventana de al lado; aquí queda para lectores de pantalla */
+    :global(html.js) li .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
-  .result {
-    min-height: 1.5em;
-    margin: 0 0 0.75rem;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-    gap: 1rem;
-  }
-  .empty {
-    color: var(--muted);
-  }
-  .link {
-    font: inherit;
-    color: var(--accent);
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    text-decoration: underline;
+  .text { grid-column: 2 / -1; margin: 0.15rem 0 0; color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
+  @media (max-width: 859px) {
+    .year { display: block; }
+    h2 { position: static; padding-block: 0 0.25rem; }
+    li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: 0.7rem 0; }
+    .window { display: none; }
+    .text { grid-column: 1 / -1; }
   }
 </style>

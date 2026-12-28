@@ -1,0 +1,78 @@
+---
+// Lámina de «¿Cómo funciona una pantalla?»: un trozo de panel LCD abierto. El giro de
+// cada cristal es esquemático, pero sale del mismo color que se ve en la última capa.
+import Plate from "./Plate.astro";
+import Slab from "../iso/Slab.astro";
+import { rr, sceneCamera, subpixel, type Scene } from "../../lib/iso";
+import type { Lang } from "../../i18n";
+interface Props { lang: Lang; mini?: boolean }
+const { lang, mini } = Astro.props;
+
+const tr = {
+  es: { alt: "Panel LCD separado en capas: luz de fondo, polarizador, cristal líquido, filtro de color y segundo polarizador", names: ["Luz de fondo", "Polarizador", "Cristal líquido", "Filtro de color", "Polarizador"] },
+  en: { alt: "LCD panel pulled apart into layers: backlight, polariser, liquid crystal, colour filter and second polariser", names: ["Backlight", "Polariser", "Liquid crystal", "Colour filter", "Polariser"] },
+}[lang];
+
+const ids = ["light", "pol1", "lc", "filter", "pol2"];
+const scene: Scene = {
+  w: 960, h: 520,
+  planes: Object.fromEntries(ids.map((id, i) => [id, { face: "up" as const, closed: i * 7, open: i * 96 }])),
+  closed: { yaw: -32, pitch: 14, s: 1.9, fx: 0, fy: -14, fz: 72 },
+  open: { yaw: -54, pitch: 17, s: 1.62, fx: 0, fy: -192, fz: 62 },
+  yaw: [-74, -18], pitch: [4, 40],
+};
+const cam = sceneCamera(scene, 1);
+const m = cam.matrix;
+
+// 5 × 4 píxeles con un atardecer; cada uno, tres subpíxeles
+const img = ["#494078 #69528d #915b96 #69528d #494078", "#915b96 #dc778e #ffa342 #dc778e #915b96", "#dc778e #ffa342 #ffd27a #ffa342 #ef8c81", "#282241 #414b89 #ffa342 #414b89 #282241"].map((r) => r.split(" "));
+const CW = 38, CH = 35, X0 = -95, Y0 = -145;
+const subs = img.flatMap((row, j) => row.flatMap((c, i) => [0, 1, 2].map((k) => ({
+  x: X0 + i * CW + 2 + k * 11.6, y: Y0 + j * CH + 2, k, v: parseInt(c.slice(1 + k * 2, 3 + k * 2), 16),
+}))));
+const box = rr(-100, -150, 200, 150, 5);
+const lines = (vertical: boolean) => Array.from({ length: vertical ? 31 : 23 }, (_, i) => (vertical ? `M${-93 + i * 6.2} -143V-7` : `M-93 ${-143 + i * 6.2}H93`)).join("");
+// Tres rayos que cruzan los subpíxeles del centro del sol
+const rays = [0, 1, 2].map((k) => ({ k, u: X0 + 2 * CW + 7 + k * 11.6, v: Y0 + 2 * CH + 17 }));
+const RGB = ["#ff5349", "#35cc86", "#5892ff"];
+const ray = (i: number, r: (typeof rays)[number]) => {
+  const [a, b] = [cam.point(ids[i], r.u, r.v), cam.point(ids[i + 1], r.u, r.v)];
+  return { "data-ray": `${ids[i]},${r.u},${r.v} ${ids[i + 1]},${r.u},${r.v}`, x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: i >= 3 ? RGB[r.k] : "var(--accent)" };
+};
+---
+<Plate {scene} alt={tr.alt} {mini} labels={ids.map((p, i) => ({ p, u: -100, v: 0, name: tr.names[i] }))}>
+  <Slab {m} p="light" d={box} z={-7} h={7}>
+    {img.flatMap((r, j) => r.map((_, i) => <circle class="led" cx={X0 + (i + 0.5) * CW} cy={Y0 + (j + 0.5) * CH} r="9" />))}
+  </Slab>
+  {rays.map((r) => <line class="ray" {...ray(0, r)} />)}
+  <Slab {m} p="pol1" d={box} h={2} tone="clear"><path class="ink" d={lines(true)} /></Slab>
+  {rays.map((r) => <line class="ray" {...ray(1, r)} />)}
+  <Slab {m} p="lc" d={box} h={4} tone="clear">
+    {subs.map((s) => (
+      <>
+        <rect class="cell" x={s.x} y={s.y} width="10.4" height="31" rx="1.5" />
+        <path class="rod" transform={`translate(${s.x + 5.2} 0)`} d={[6, 15.5, 25].map((dy, q) => {
+          const a = (Math.PI / 2) * (1 - (s.v / 255) * (q / 2)), c = 4 * Math.cos(a), n = 4 * Math.sin(a);
+          return `M${(-c).toFixed(2)} ${(s.y + dy - n).toFixed(2)}L${c.toFixed(2)} ${(s.y + dy + n).toFixed(2)}`;
+        }).join("")} />
+      </>
+    ))}
+  </Slab>
+  {rays.map((r) => <line class="ray" {...ray(2, r)} />)}
+  <Slab {m} p="filter" d={box} h={2} tone="clear">
+    {subs.map((s) => <rect x={s.x} y={s.y} width="10.4" height="31" rx="1" fill={RGB[s.k]} fill-opacity="0.72" />)}
+  </Slab>
+  {rays.map((r) => <line class="ray" {...ray(3, r)} />)}
+  <Slab {m} p="pol2" d={box} h={3} tone="screen">
+    {subs.map((s) => <rect x={s.x} y={s.y} width="10.4" height="31" rx="1" fill={subpixel(s.v, s.k)} />)}
+    <path class="ink faint" d={lines(false)} />
+  </Slab>
+</Plate>
+
+<style is:global>
+  .iso .led { fill: var(--accent); fill-opacity: 0.75; }
+  .iso .cell { fill: none; stroke: var(--edge); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+  .iso .rod { fill: none; stroke: var(--l); stroke-width: 2; }
+  .mini .ray { animation: none; }
+  .iso .faint { opacity: 0.35; }
+</style>

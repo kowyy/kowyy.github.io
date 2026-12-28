@@ -107,6 +107,12 @@ export function paper() {
   grain(c, t + len * 0.8, 0.05, 0.1, "lowpass", 1400);
 }
 
+/** Va a otra página con el sonido del papel; espera un poco para que se oiga. */
+export function openPage(href: string) {
+  paper();
+  setTimeout(() => (location.href = href), isMuted() ? 0 : 140);
+}
+
 /**
  * Engancha los sonidos a toda la página: pop en botones, papel al abrir un
  * <details> o al ir a otra página de la web (se retrasa un poco la navegación
@@ -146,10 +152,9 @@ export function installSfx() {
       if (a.hash) pop();
       return;
     }
-    paper();
-    // Si otro script ya lleva la navegación (transición pixelada), no tocamos nada.
-    if (e.defaultPrevented || isMuted()) return;
+    // Si otro script ya lleva la navegación (transición pixelada), solo suena.
+    if (e.defaultPrevented || isMuted()) return paper();
     e.preventDefault();
-    setTimeout(() => (location.href = a.href), 140);
+    openPage(a.href);
   });
 }

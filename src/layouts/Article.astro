@@ -100,6 +100,7 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
             {description && <p class="desc">{description}</p>}
             <div class="meta-slot"><slot name="meta" /></div>
           </header>
+          <slot name="cover" />
           <div class="prose" data-prose lang={contentLang !== lang ? contentLang : undefined}>
             <slot />
           </div>
@@ -436,6 +437,12 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
   .layout.paper {
     grid-template-columns: 14rem minmax(0, 1fr);
     gap: 2.5rem;
+  }
+  /* Con índice, todo el conjunto va algo a la izquierda para que la hoja quede más
+     centrada. Solo usa el margen libre: en pantallas estrechas no se mueve. */
+  :global(html:not(.reading)) .article:has(.layout.paper > .toc) {
+    position: relative;
+    left: calc(-1 * clamp(0px, (100vw - 72rem) / 2 - 1.25rem, 5rem));
   }
   .layout.paper.no-toc {
     grid-template-columns: minmax(0, 1fr);

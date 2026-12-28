@@ -1,0 +1,465 @@
+---
+// Portada: una casa cortada en sección, que se baja en ascensor con el scroll.
+// Arriba, quién soy; debajo, una planta para los proyectos principales (los `featured` y, después,
+// los más recientes), de la app al procesador; luego el almacén, con una caja por cada proyecto
+// restante, y la biblioteca, con un libro por apunte. La casa tiene un tamaño máximo: lo que crece
+// es lo que hay en las estanterías. Todo sale de src/content; el reparto está en src/house/stock.ts.
+import Base from "../layouts/Base.astro";
+import { projects, notes } from "../lib/content";
+import { t, routes, fill, fmtDate, type Lang } from "../i18n";
+import { WALLS, W, FLOOR_H, CAR_H, type Wall } from "../house/plan";
+import { books, boxes, LISTED, plan, SHOWCASE } from "../house/stock";
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const tr = t(lang);
+const copy = {
+  es: {
+    hello: "Hola, soy",
+    intro: "Estudio <b>Ingeniería Informática</b> en la <b>UC3M</b> y estoy de <b>prácticas en Repsol</b>. Aquí están mis proyectos y mis apuntes.",
+    down: "Bajar a los proyectos", lift: "Ascensor", surface: "Superficie", floor: "Planta −{n}", deep: "El fondo",
+    level: { sync: "La aplicación", seal: "Los datos", syscalls: "El kernel", rows: "El procesador" } as Record<string, string>,
+    store: "El almacén", library: "La biblioteca",
+    more: "Más proyectos", allProjects: "Ver los {n} proyectos", allNotes: "Ver los {n} apuntes",
+    end: "Hasta aquí llega el ascensor", endText: "Si quieres hablar de un proyecto, de mis prácticas o de cualquiera de mis apuntes, escríbeme.",
+    all: "Todos los proyectos",
+  },
+  en: {
+    hello: "Hi, I'm",
+    intro: "I study <b>Computer Engineering</b> at <b>UC3M</b> and I'm an <b>intern at Repsol</b>. Here are my projects and my notes.",
+    down: "Go down to the projects", lift: "Lift", surface: "Surface", floor: "Floor −{n}", deep: "The bottom",
+    level: { sync: "The application", seal: "The data", syscalls: "The kernel", rows: "The processor" } as Record<string, string>,
+    store: "The storeroom", library: "The library",
+    more: "More projects", allProjects: "See all {n} projects", allNotes: "See all {n} notes",
+    end: "This is as far as the lift goes", endText: "If you want to talk about a project, my internship or any of my notes, drop me a line.",
+    all: "All projects",
+  },
+}[lang];
+
+const all = await projects(lang), written = await notes(lang);
+const floors = plan(all.slice(0, SHOWCASE));
+const rest = all.slice(SHOWCASE).sort((a, b) => +b.data.date - +a.data.date);
+const stored = boxes(rest), shelved = books(written);
+
+const storeAt = floors.length + 1, notesAt = floors.length + (rest.length ? 2 : 1);
+const last = floors.length + (rest.length ? 1 : 0) + (written.length ? 1 : 0);
+const levels = Array.from({ length: last }, (_, i) => i + 1);
+const paint = (w: Wall) => `--wall:${w.base}`;
+
+// Las dos plantas con estantería son iguales: una lista corta, el enlace a todo y las piezas, que se pueden tocar
+const shelves = [
+  rest.length > 0 && {
+    id: "store", n: storeAt, level: copy.store, title: copy.more, items: stored,
+    all: { href: routes.projects[lang], text: fill(copy.allProjects, { n: all.length }) },
+    entries: rest.map((p) => ({ href: `${routes.projects[lang]}/${p.slug}`, title: p.data.title, text: p.data.description, meta: `${p.data.area} · ${p.data.date.getUTCFullYear()}` })),
+  },
+  written.length > 0 && {
+    id: "notes", n: notesAt, level: copy.library, title: written.length > 1 ? tr.recentNotes : tr.notesTitle, items: shelved,
+    all: written.length > LISTED && { href: routes.notes[lang], text: fill(copy.allNotes, { n: written.length }) },
+    entries: written.map((n) => ({
+      href: `${routes.notes[lang]}/${n.slug}`, title: n.data.title, text: n.data.description,
+      meta: `${n.data.subject ?? tr.kind1[n.data.kind]} · ${fmtDate(n.data.date, lang)}${n.data.draft ? ` · ${tr.draft}` : ""}`,
+    })),
+  },
+].filter((x) => !!x);
+---
+
+<Base home>
+  <div class="house" data-house>
+    <section class="sky" id="planta-0" data-top aria-label={tr.introLabel}>
+      <canvas data-sky aria-hidden="true"></canvas>
+      <div class="column hello">
+        <h1 class="pixel">{copy.hello} <span>Adam Kowalczyk</span></h1>
+        <p set:html={copy.intro} />
+        <p class="go">
+          <a class="btn pixel" href="#planta-1">{copy.down}</a>
+          <a href="https://github.com/kowyy">GitHub</a>
+          <a href="https://www.linkedin.com/in/adam-kowalczyk-holtsova">LinkedIn</a>
+        </p>
+      </div>
+    </section>
+
+    <div class="earth" data-earth>
+      {floors.map(({ entry: p, id, wall, room }, i) => (
+        <article class="column floor" id={`planta-${i + 1}`} data-floor={JSON.stringify({ id, wall, room })} style={paint(wall)}>
+          <div class="copy">
+            <p class="level pixel"><span>−{i + 1}</span> {copy.level[id] ?? p.data.area}</p>
+            <h2><a href={`${routes.projects[lang]}/${p.slug}`}>{p.data.title}</a></h2>
+            <p class="sum">{p.data.summary ?? p.data.description}</p>
+            <p class="meta">{[p.data.stack.slice(0, 4).join(", "), p.data.date.getUTCFullYear()].filter(Boolean).join(" · ")}</p>
+          </div>
+          <canvas width={W} height={FLOOR_H} aria-hidden="true"></canvas>
+        </article>
+      ))}
+
+      {shelves.map((s) => (
+        <section class="column floor" id={`planta-${s.n}`} data-floor={JSON.stringify({ id: s.id, wall: WALLS[s.id], items: s.items })} style={paint(WALLS[s.id])}>
+          <div class="copy">
+            <p class="level pixel"><span>−{s.n}</span> {s.level}</p>
+            <h2>{s.title}</h2>
+            <ul>
+              {s.entries.slice(0, LISTED).map((e, i) => (
+                <li>
+                  <a href={e.href} data-item={i}>{e.title}</a>
+                  {s.entries.length === 1 && e.text && <p>{e.text}</p>}
+                  <p class="meta">{e.meta}</p>
+                </li>
+              ))}
+            </ul>
+            {s.all && <p class="all"><a href={s.all.href}>{s.all.text}</a></p>}
+          </div>
+          <canvas width={W} height={FLOOR_H} aria-hidden="true"></canvas>
+          {/* Atajo para el ratón: con teclado o lector de pantalla están la lista y el enlace a todo */}
+          <div class="picks" aria-hidden="true">
+            {s.items.map((b, i) => (
+              <a href={s.entries[i].href} tabindex="-1" data-item={i} style={`--x:${b.x};--y:${b.y};--w:${b.w};--h:${b.h}`}><span>{s.entries[i].title}</span></a>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      <section class="deep" id="fondo">
+        <canvas data-deep aria-hidden="true"></canvas>
+        <div class="column">
+          <div class="copy">
+            <h2>{copy.end}</h2>
+            <p>{copy.endText}</p>
+            <p class="go">
+              <a class="btn pixel" href={routes.contact[lang]}>{tr.nav.contact}</a>
+              <a href={routes.projects[lang]}>{copy.all}</a>
+              <a href={routes.about[lang]}>{tr.nav.about}</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="cable" data-cable aria-hidden="true"></div>
+    <canvas class="car" data-car width="28" height={CAR_H} aria-hidden="true"></canvas>
+
+    <nav class="panel pixel" aria-label={copy.lift}>
+      <a href="#planta-0" aria-label={copy.surface} data-stop="0">0</a>
+      {levels.map((n) => <a href={`#planta-${n}`} aria-label={fill(copy.floor, { n })} data-stop={n}>−{n}</a>)}
+    </nav>
+  </div>
+</Base>
+
+<script>
+  import { drawFloor, type Floor } from "../house/floors";
+  import { onArt } from "../house/rooms";
+  import { DEEP_H, drawDeep, soilTile } from "../house/mine";
+  import { drawCar, drawSky, GROUND, soilOf, WHEEL } from "../house/sky";
+  import { CAR_H, FLOOR, NARROW, W } from "../house/plan";
+
+  const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+  const root = document.documentElement;
+  const house = $<HTMLElement>("[data-house]"), top = $<HTMLElement>("[data-top]"), earth = $<HTMLElement>("[data-earth]");
+  const sky = $<HTMLCanvasElement>("[data-sky]"), car = $<HTMLCanvasElement>("[data-car]"), deep = $<HTMLCanvasElement>("[data-deep]");
+  const cable = $<HTMLElement>("[data-cable]");
+  const stopLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-stop]")];
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)"), prefersDark = matchMedia("(prefers-color-scheme: dark)"), narrow = matchMedia("(max-width: 979px)");
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : prefersDark.matches);
+  const ctxOf = (c: HTMLCanvasElement) => c.getContext("2d")!;
+
+  const floors = [...document.querySelectorAll<HTMLElement>("[data-floor]")].map((el) => ({
+    el, data: JSON.parse(el.dataset.floor!) as Floor, cv: el.querySelector("canvas")!, lit: 0, seen: false, stop: 0, mid: 0, dirty: true, last: -1,
+  }));
+
+  let k = 4, cols = 0, rows = 0, ox = 0, skyDirty = true, deepDirty = true, surface = 0, wheelY = 0, skyMid = 0;
+  let at = NaN, current = -1;
+
+  const tile = document.createElement("canvas");
+  tile.width = 160; tile.height = 120;
+  soilTile(ctxOf(tile), 160, 120);
+  house.style.setProperty("--soil-img", `url(${tile.toDataURL()})`);
+
+  function paintTheme() {
+    const s = soilOf(isDark());
+    house.style.setProperty("--soil", s.soil);
+    skyDirty = deepDirty = true;
+  }
+
+  function measure() {
+    const y0 = house.getBoundingClientRect().top;
+    k = (floors[0]?.cv.getBoundingClientRect().width ?? W * 4) / W;
+    const vis = narrow.matches ? NARROW : W;
+    // columnas pares: así el lienzo, centrado, cae en la misma rejilla que la casa
+    cols = Math.ceil(innerWidth / k / 2) * 2;
+    rows = Math.ceil(top.offsetHeight / k);
+    ox = (cols - vis) / 2 - (W - vis);
+    // si el texto del fondo ocupa más que el dibujo, la tierra sigue hasta abajo
+    const depth = narrow.matches ? DEEP_H : Math.max(DEEP_H, Math.round(deep.parentElement!.offsetHeight / k));
+    for (const [cv, h] of [[sky, rows], [deep, depth]] as const) {
+      cv.width = cols; cv.height = h;
+      cv.style.width = `${cols * k}px`; cv.style.height = `${h * k}px`;
+    }
+    const ground = top.offsetHeight - GROUND * k;
+    surface = ground - CAR_H * k;
+    wheelY = ground - WHEEL * k;
+    skyMid = innerHeight * 0.5;
+    for (const f of floors) {
+      const b = f.cv.getBoundingClientRect();
+      f.stop = b.top - y0 + (FLOOR - CAR_H) * k;
+      f.mid = b.top - y0 + b.height / 2;
+      f.dirty = true;
+    }
+    cable.style.top = `${wheelY}px`;
+    skyDirty = deepDirty = true;
+    wake();
+  }
+
+  /** Dónde debe estar la cabina: se para en cada planta y viaja entre una y otra. */
+  function target() {
+    const y = scrollY - (house.getBoundingClientRect().top + scrollY) + innerHeight * 0.5;
+    const stops = [{ mid: skyMid, stop: surface }, ...floors];
+    let i = 0;
+    while (i < stops.length - 1 && y > stops[i + 1].mid) i++;
+    const a = stops[i], b = stops[i + 1];
+    if (!b) return a.stop;
+    const u = Math.min(1, Math.max(0, ((y - a.mid) / (b.mid - a.mid) - 0.22) / 0.56));
+    return a.stop + (b.stop - a.stop) * u * u * (3 - 2 * u);
+  }
+
+  // La luz de cada planta sube poco a poco cuando llega el ascensor, y ya no se apaga
+  const FADE = 900;
+  let last = 0, raf = 0, slow = 0, fading = false;
+  function frame(now: number) {
+    raf = 0;
+    const dt = Math.min(60, now - (last || now));
+    last = now;
+    const still = reduced.matches, goal = target();
+    at = still || Number.isNaN(at) ? goal : at + (goal - at) * (1 - Math.exp(-dt / 140));
+    if (Math.abs(goal - at) < 0.3) at = goal;
+    car.style.transform = `translateY(${Math.round(at)}px)`;
+    cable.style.transform = `scaleY(${Math.max(0, at - wheelY)})`;
+
+    // los dibujos van a 12 fotogramas por segundo (a 30 mientras sube una luz); la cabina, a los de la pantalla
+    if (now - slow > (fading ? 30 : 82) || skyDirty) {
+      slow = now;
+      fading = false;
+      const t = still ? 0 : now, vh = innerHeight;
+      const near = [surface, ...floors.map((f) => f.stop)].reduce((b, s, i, l) => (Math.abs(s - at) < Math.abs(l[b] - at) ? i : b), 0);
+      if (near !== current) {
+        current = near;
+        stopLinks.forEach((a) => (Number(a.dataset.stop) === near ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+      }
+      const b = top.getBoundingClientRect();
+      if (b.bottom > 0 && (!still || skyDirty)) drawSky(ctxOf(sky), cols, rows, ox, t, isDark(), (at - surface) / (9 * k));
+      skyDirty = false;
+      const d = deep.getBoundingClientRect();
+      if (d.top < vh && d.bottom > 0 && (!still || deepDirty)) { drawDeep(ctxOf(deep), cols, deep.height, ox, t, isDark()); deepDirty = false; }
+      drawCar(ctxOf(car), !still && now % 4300 > 4170, !still && Math.abs(goal - at) > 2 && Math.floor(now / 160) % 2 === 0);
+      for (const f of floors) {
+        const q = f.cv.getBoundingClientRect();
+        if (q.bottom < 0 || q.top > vh) continue;
+        if (!f.seen && (still || Math.abs(f.stop - at) < 26 * k)) { f.seen = true; f.last = now; }
+        if (f.seen && f.lit < 1) {
+          const u = still ? 1 : Math.min(1, (now - f.last) / FADE);
+          f.lit = u * u * (3 - 2 * u);
+          f.dirty = true;
+          if (u < 1) fading = true;
+        }
+        // a oscuras no pasa nada: se dibuja una vez
+        if (!f.dirty && (still || !f.seen)) continue;
+        drawFloor(ctxOf(f.cv), f.data, still || !f.seen ? 0 : now - f.last, f.lit, still || !f.seen);
+        f.dirty = false;
+      }
+    }
+    if (!still && !document.hidden) wake();
+  }
+  function wake() { raf ||= requestAnimationFrame(frame); }
+
+  // Al señalar un título o una pieza de la estantería, la pieza se asoma
+  for (const f of floors)
+    for (const a of f.el.querySelectorAll<HTMLElement>("[data-item]")) {
+      const set = (hot?: number) => () => { f.data.hot = hot; f.dirty = true; wake(); };
+      for (const e of ["pointerenter", "focus"]) a.addEventListener(e, set(Number(a.dataset.item)));
+      for (const e of ["pointerleave", "blur"]) a.addEventListener(e, set());
+    }
+  onArt.ready = () => { floors.forEach((f) => (f.dirty = true)); wake(); };
+
+  paintTheme();
+  measure();
+  new ResizeObserver(measure).observe(house);
+  addEventListener("resize", measure);
+  addEventListener("scroll", wake, { passive: true });
+  document.addEventListener("visibilitychange", wake);
+  reduced.addEventListener("change", () => { floors.forEach((f) => (f.dirty = true)); wake(); });
+  const retheme = () => { paintTheme(); wake(); };
+  prefersDark.addEventListener("change", retheme);
+  new MutationObserver(retheme).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  document.fonts.ready.then(measure);
+</script>
+
+<style>
+  /* --k: lo que mide un píxel del dibujo; --vis: cuántos se ven a lo ancho */
+  :global(body.home) { --k: 4px; --vis: 320; }
+  .house {
+    --soil: #2b2136;
+    --cream: #f3e9d3;
+    --dim: #cfc4b4;
+    position: relative;
+    margin-top: -3.5rem;
+    overflow-x: clip;
+    color: var(--cream);
+  }
+  @media (min-width: 1700px) { :global(body.home) { --k: 5px; } }
+  @media (max-width: 1299px) { :global(body.home) { --k: 3px; } }
+  @media (max-width: 979px) { :global(body.home) { --vis: 192; --k: calc(100vw / 192); } }
+
+  canvas { display: block; image-rendering: pixelated; pointer-events: none; }
+  p, h1, h2, ul { margin: 0; }
+  ul { padding: 0; list-style: none; }
+  h2 a { color: inherit; text-decoration: none; }
+  .column { width: calc(var(--vis) * var(--k)); margin-inline: auto; }
+
+  /* superficie */
+  .sky { position: relative; height: clamp(37rem, 88svh, 62rem); color: var(--text); background: var(--bg); }
+  .sky > canvas, .deep > canvas { position: absolute; top: 0; left: 50%; translate: -50% 0; }
+  .hello { position: relative; padding: clamp(5.5rem, 17svh, 11rem) calc(14 * var(--k)) 0; }
+  h1 span { display: block; }
+  h1 { font-weight: 400; font-size: clamp(2.6rem, 5.4vw, 4.75rem); line-height: 1; }
+  .hello > p:not(.go) { max-width: 31rem; margin-top: 1.5rem; }
+  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-top: 1.75rem; }
+  .go a:not(.btn) { color: inherit; text-decoration-color: var(--accent); }
+  .btn {
+    padding: 0.6rem 1.1rem 0.7rem;
+    color: #1a1626;
+    background: #ffb35c;
+    font-size: 1.1rem;
+    line-height: 1.2;
+    text-decoration: none;
+    box-shadow: 0 4px 0 #b9682a;
+  }
+  .btn:hover { background: #ffc67f; }
+  .btn:active { translate: 0 4px; box-shadow: none; }
+
+  @media (max-width: 480px) { .btn { flex-basis: 100%; text-align: center; } }
+
+  /* plantas */
+  .earth { position: relative; background: var(--soil-img, none) 50% 0 / calc(160 * var(--k)) calc(120 * var(--k)) var(--soil); image-rendering: pixelated; }
+  .floor { position: relative; height: calc(120 * var(--k)); background: var(--wall); scroll-margin-top: calc((100svh - 120 * var(--k)) / 2); }
+  .floor > canvas { position: absolute; right: 0; bottom: 0; width: calc(320 * var(--k)); height: calc(120 * var(--k)); }
+  .floor .copy {
+    position: absolute;
+    z-index: 1;
+    left: calc(14 * var(--k));
+    top: 0;
+    width: calc(116 * var(--k));
+    height: calc(98 * var(--k));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .floor h2, .deep h2 { font-size: clamp(1.5rem, 2.5vw, 2.25rem); font-weight: 600; line-height: 1.15; }
+  .floor h2 + * { margin-top: 0.6rem; }
+  .level { display: flex; align-items: baseline; gap: 0.6rem; margin-bottom: 0.35rem; color: var(--dim); }
+  .level span { color: #ffb35c; font: 1.45rem/1 var(--font-mono); }
+  .meta { margin-top: 0.6rem; color: var(--dim); font-size: 0.92rem; }
+  .floor li + li { margin-top: 0.75rem; }
+  .floor li a { color: var(--cream); font-size: 1.1rem; text-decoration-color: #ffb35c; }
+  .floor li .meta { margin-top: 0.15rem; }
+  /* los textos largos se recortan: la planta mide siempre lo mismo */
+  .floor h2, .sum, .floor li > a, .floor li > p, .floor > .copy > .meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .floor h2 { padding-bottom: 0.15em; margin-bottom: -0.15em; }
+  .sum { -webkit-line-clamp: 5; }
+  .floor li > a, .floor li > .meta { -webkit-line-clamp: 1; }
+  .floor li > p:not(.meta) { -webkit-line-clamp: 4; }
+  .floor .copy > * { flex: none; }
+  .all { margin-top: 1rem; }
+  .all a { color: #ffb35c; }
+  @media (min-width: 980px) and (max-width: 1299px) {
+    .floor li + li { margin-top: 0.3rem; }
+    .floor li .meta { margin-top: 0; }
+    .all { margin-top: 0.5rem; }
+  }
+
+  /* cajas y libros */
+  .picks { position: absolute; right: 0; bottom: 0; width: calc(320 * var(--k)); height: calc(120 * var(--k)); pointer-events: none; }
+  .picks a { position: absolute; left: calc(var(--x) * var(--k)); top: calc(var(--y) * var(--k)); width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); pointer-events: auto; }
+  .picks span {
+    position: absolute;
+    z-index: 3;
+    bottom: calc(100% + 4 * var(--k));
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: 18rem;
+    padding: 0.3rem 0.6rem;
+    color: #1a1626;
+    background: #f3e9d3;
+    font-size: 0.92rem;
+    line-height: 1.3;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .picks a:hover span { visibility: visible; }
+  @media (hover: none) { .picks { display: none; } }
+
+  /* toda la planta lleva al proyecto */
+  article.floor h2 a::after { content: ""; position: absolute; inset: calc(-3 * var(--k)) calc(-200 * var(--k)) calc(-22 * var(--k)) calc(-14 * var(--k)); }
+  article.floor { overflow: clip; }
+  article.floor:hover h2 a { text-decoration: underline; text-decoration-color: #ffb35c; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+  /* fondo */
+  .deep { position: relative; min-height: calc(88 * var(--k)); }
+  .deep .copy { position: relative; width: calc(140 * var(--k)); padding: calc(18 * var(--k)) 0 calc(14 * var(--k)) calc(14 * var(--k)); }
+  .deep h2 + p { margin-top: 0.6rem; }
+
+  /* ascensor */
+  .car, .cable { position: absolute; top: 0; z-index: 2; pointer-events: none; }
+  .car { left: calc(50% + (var(--vis) / 2 - 36) * var(--k)); width: calc(28 * var(--k)); height: calc(58 * var(--k)); will-change: transform; }
+  .cable { left: calc(50% + (var(--vis) / 2 - 22.5) * var(--k)); width: var(--k); height: 1px; background: #8c8aa0; transform-origin: top; }
+
+  /* botonera */
+  .panel { display: none; }
+  @media (min-width: 1100px) and (max-width: 1299px), (min-width: 1420px) and (max-width: 1699px), (min-width: 1740px) {
+    .panel {
+      position: fixed;
+      z-index: 3;
+      left: calc((50vw - 160 * var(--k)) / 2);
+      top: 50%;
+      translate: -50% -50%;
+      display: grid;
+      gap: 4px;
+      padding: 6px;
+      background: #262036;
+      box-shadow: 0 0 0 3px #4b4358;
+    }
+    .panel a { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; color: #b7accb; background: #1a1626; font: 0.95rem var(--font-mono); text-decoration: none; }
+    .panel a:hover { color: #f3e9d3; }
+    .panel a[aria-current] { color: #1a1626; background: #ffb35c; }
+  }
+
+  /* estrecho: el texto, en la pared, encima del dibujo; el hueco del ascensor sigue a la derecha */
+  @media (max-width: 979px) {
+    .sky { height: auto; min-height: 88svh; }
+    .hello { padding: 8.5rem 1.25rem calc(118 * var(--k)); }
+    h1 { font-size: clamp(2.4rem, 11vw, 4.5rem); }
+    .floor { display: flex; flex-direction: column; align-items: flex-end; height: auto; scroll-margin-top: 0; overflow: clip; }
+    .floor > canvas { position: relative; flex: none; }
+    .floor .copy { position: relative; left: 0; width: 100%; height: auto; padding: 1.75rem calc(44 * var(--k)) 1.25rem 1.25rem; }
+    .floor .copy::after {
+      content: "";
+      position: absolute;
+      inset: 0 0 0 auto;
+      width: calc(38 * var(--k));
+      background: linear-gradient(90deg, #575069 0 0) calc(1 * var(--k)) 0 / calc(2 * var(--k)) 100% no-repeat,
+        linear-gradient(90deg, #575069 0 0) calc(29 * var(--k)) 0 / calc(2 * var(--k)) 100% no-repeat,
+        linear-gradient(90deg, #0f0d17 calc(32 * var(--k)), #1a1626 0 calc(33 * var(--k)), #4b4358 0);
+    }
+    .deep .copy { width: auto; padding: calc(90 * var(--k)) 1.25rem 2.5rem; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) { :global(html:has(.house)) { scroll-behavior: smooth; } }
+
+  /* cabecera sobre el cielo; pie en la roca */
+  :global(html body.home .site-header.site-header) {
+    --muted: color-mix(in srgb, var(--text) 80%, transparent);
+    --line: color-mix(in srgb, var(--text) 30%, transparent);
+    position: relative;
+    z-index: 4;
+  }
+  @media (min-width: 980px) { :global(body.home :is(.site-header, .site-footer) .wrap) { width: calc(292 * var(--k)); } }
+  :global(body.home .site-footer.site-footer) { margin-top: 0; border-top-color: #4b4358; background: #1a1626; color: #b7accb; }
+  :global(body.home .site-footer.site-footer a) { color: #ffb35c; }
+</style>

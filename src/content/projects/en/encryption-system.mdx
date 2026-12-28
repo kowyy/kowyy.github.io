@@ -1,0 +1,230 @@
+---
+title: "Encryption system"
+description: "A Python system for encrypting and signing grades, and what happened when I took the place of someone trying to forge them."
+date: 2025-12-15
+area: "Security"
+stack: ["Python", "Cryptography"]
+tags: ["cryptography", "digital signatures", "uni"]
+repo: "https://github.com/kowyy/cripto_practica_25_26"
+plate: seal
+summary: "Grades encrypted with AES and RSA, signed, with its own certificate authority. Then I attacked it and found the design flaws that cryptography didn't prevent."
+---
+
+import Attacks from "../../../components/crypto/Attacks.astro";
+import AuditChain from "../../../components/crypto/AuditChain.astro";
+import Bars from "../../../components/lab/Bars.astro";
+import Flow from "../../../components/lab/Flow.astro";
+
+The system stores grades. A professor sets them, the student reads them, and nobody else should be able to see or change them. It uses AES-256-GCM, RSA-OAEP, RSA-PSS and X.509 certificates. All of them are good choices and are called correctly.
+
+**Even so, a student can give themselves a 10 and the system accepts it as valid.**
+
+None of those algorithms fails. The problems lie in what gets signed, who is trusted and what is checked. This article first explains how each piece works and then how I got around it. Every attack was run against a copy of the [published code](https://github.com/kowyy/cripto_practica_25_26) and can be [repeated with a program](/code/encryption/audit_probe.py).
+
+## Who we are defending against
+
+Without defining the attacker, "secure" means nothing. This is the one I will assume:
+
+- **They can read and modify the files** `grades_db.json`, `users_db.json` and the audit log. It is someone with a backup, access to the server or badly set permissions.
+- **They may have a student account** with a legitimate key and certificate.
+- **They don't know** anyone else's private keys or passwords.
+
+If the attacker couldn't touch the files, there would be no need to encrypt them. Protecting against them is the whole point of the project.
+
+## How a grade is stored
+
+<Flow title="From the grade to the file" play="Play" pause="Pause" caption="The path of a grade when it is saved. Reading it goes the other way." steps={[
+  {label:"Sign", detail:"The professor signs the text “Asignatura: … | Calificación: …” (subject and grade), followed by the date, with RSA-PSS."},
+  {label:"Encrypt", detail:"A 256-bit AES key is generated for this grade and the text is encrypted with AES-GCM."},
+  {label:"Wrap", detail:"That key is encrypted twice with RSA-OAEP: once for the student and once for the professor."},
+  {label:"Store", detail:"The ciphertext, both wrapped keys, the nonce, the signature, the signer and the date are written out."}
+]} />
+
+### Why two kinds of encryption
+
+2048-bit RSA with OAEP and SHA-256 can only encrypt 190 bytes at a time. AES has no such limit and is vastly faster, but it needs a shared key. **Hybrid encryption** uses RSA to deliver the key and AES for the data. The content is encrypted once, and adding a reader costs just another 256 bytes.
+
+Here the grade takes 45 bytes and the full entry 841. The two wrapped keys and the signature, 256 bytes each, make up 91% of it. With elliptic curves (X25519 and Ed25519), a signature would take 64.
+
+### What GCM promises, and on what condition
+
+AES-GCM combines two things. **Counter mode** turns AES into a generator of bytes that are XORed with the data:
+
+$$
+C_i = P_i \oplus E_K(\text{nonce} \,\|\, i)
+$$
+
+That hides the content but doesn't protect it: flipping a bit of C flips the same bit of P. This is why GCM also computes a 16-byte **tag** over the whole ciphertext. Change a single bit and decryption refuses to return anything.
+
+The condition is never to repeat the nonce with the same key. If it repeats, the AES part cancels out:
+
+$$
+C \oplus C' = P \oplus P'
+$$
+
+The attacker gets the XOR of both texts without knowing the key, and can even end up forging tags. My design avoids it with a **new key for every grade**. Even if the nonce matched, the key would be different.
+
+## How to forge a grade
+
+Pick an attack and see which fields it changes and how the system responds.
+
+<Attacks lang="en" />
+
+Modifying the ciphertext, which is what you try first, doesn't work. GCM does its job. The other three do work, and none of them breaks the cryptography.
+
+### 1. The grade doesn't say whose it is
+
+This is what the professor signs:
+
+```python
+grade_data_str = f"Asignatura: {subject} | Calificación: {grade}"
+```
+
+The student is missing. The signature proves that the professor gave a 9.5 in Cryptography, **but not to whom**. If Ana passes her decrypted grade to Bruno, he encrypts it with his own public key, copies the signature and the date, and puts it in his record. The result is "VÁLIDA" (valid).
+
+It is a known problem with signing first and encrypting afterwards: whoever receives the message can forward it to someone else as if the author had written it to them. The signature protects the text. The context that gives it meaning was left out.
+
+### 2. Anyone can be the professor
+
+To verify, the program reads the signer's name **from the same file** the attacker controls, looks up their certificate and checks the signature:
+
+```python
+signer_cert = user_manager.get_user_certificate(signer)
+signer_pub = crypto_manager.get_public_key_from_cert(signer_cert)
+```
+
+Bruno signs "Calificación: 10" with his key and writes his own name as the signer. The signature is mathematically correct. The question nobody asked is whether **that person was allowed to sign grades**. The certificate knows the answer, since it carries the role inside, but it isn't consulted.
+
+The session's role has the same problem. It is read from `users_db.json`:
+
+```text
+session.role = 'profesor'      certificate says 'Rol: alumno'
+```
+
+Editing one word of the JSON is enough to log in as a professor (`alumno` means student). There was a document signed by an authority, and the program trusted a pencil note lying next to it.
+
+### 3. A date doesn't prevent replays
+
+The professor corrects a 9.5 to a 4. The attacker restores the previous entry. Its signature is genuine and so is its date, so it is accepted.
+
+I believed signing the date prevented replays. What it prevents is **changing** the date. To spot an old grade you need to know a newer one exists, and the grade itself can't tell you that.
+
+## The fix
+
+All three are fixed by signing the full meaning and checking the authority of the signer:
+
+```python
+def statement(student, subject, grade, version, signer):
+    return json.dumps({"type": "grade/v1", "student": student, "subject": subject,
+                       "grade": grade, "version": version, "signer": signer},
+                      sort_keys=True, separators=(",", ":")).encode()
+```
+
+There is a reason for using JSON in a fixed order. If fields are simply concatenated, `"12" + "3"` and `"1" + "23"` produce the same bytes, and one signature is good for both. The `type` field stops a signature made for a grade from being used on another kind of document.
+
+When verifying, order matters. Nothing in the message is interpreted until it is known to be authentic:
+
+1. Does the certificate chain up to the root, is it in date, and is it not revoked?
+2. Does that certificate say the signer is a professor?
+3. Is the signature correct under their key?
+4. Is the student in the message the one this record belongs to?
+5. Is it the latest version?
+
+The test accepts the legitimate grade and rejects all four manipulations, including changing the text, each for its own reason.
+
+**The last question has a limit.** The latest version number has to be kept somewhere the attacker doesn't control. If they can restore the whole database to yesterday's, the counter goes back with it. No cryptography can fix that from inside the same file. It takes an external witness.
+
+## The password has two doors
+
+Each user's private key is stored encrypted with their password. But next to it there is something else, used to check the login:
+
+```python
+digest = hashes.Hash(hashes.SHA256())
+digest.update(salt)
+digest.update(password.encode())
+```
+
+The salt stops two equal passwords from having the same hash and makes precomputed tables useless. It does nothing against trying candidates one by one, and SHA-256 is designed to be **fast**.
+
+<Bars log title="Passwords tried per second" caption="Logarithmic scale. A single core of an Intel Core i7-11370H, from Python. A graphics card is vastly faster, above all on the first one."
+  rows={[
+    { label: "Salted SHA-256, what was stored", value: 1916827, text: "1,900,000", hot: true },
+    { label: "Decrypting the private key", value: 3639, text: "3,600" },
+    { label: "PBKDF2 with 600,000 iterations", value: 11.7, text: "12" },
+    { label: "scrypt, n = 2¹⁷, r = 8", value: 3.8, text: "4" },
+  ]} />
+
+An eight-digit password has a hundred million possibilities. Against the encrypted key, this core would take a little over seven hours. Against the hash, **52 seconds**. With scrypt it would be about ten months.
+
+The attacker always picks the weakest door. They find the password through the fast hash and then open the private key on the first try. The solution is to **remove the hash**: if the private key decrypts, the password was right. One door, with a slow function. scrypt and Argon2 also demand a lot of memory per attempt, which takes away some of a graphics card's advantage.
+
+Going back over it I found two more things. The function that validates password strength had all its rules commented out and always returned `True`. And the authorities' keys were stored in OpenSSL's old PEM format, whose key derivation is a single pass of MD5. The most valuable keys were the worst protected.
+
+## The certificate chain
+
+A bare public key doesn't say whose it is. An X.509 certificate ties it to a name, and an authority signs it. There are two levels here:
+
+- The **root** signs itself and lasts 10 years. It only signs the intermediate, so its key can live offline.
+- The **intermediate** lasts 5 years and issues user certificates. It carries `path_length=0`: it can't create other authorities below it.
+
+If the intermediate's key leaks, it is revoked and another is created without touching the root, which is the only thing everyone trusts from the start.
+
+The program validates the chain by hand. It checks signatures, dates and revocation, but it doesn't look at `BasicConstraints` or at whether a certificate's issuer is the subject of the next one. With a fixed hierarchy it goes unnoticed. In a general one, **a user certificate could act as an authority** and issue others. Real browsers have had this bug. It is better to use a complete validator, such as the library's own `x509.verification` module.
+
+The revocation list has the same defect as the grades: it is an unsigned JSON file. Anyone who can edit it can delete their own revocation. In X.509, CRLs are signed and have an expiry date.
+
+## The log that forgave
+
+The audit log kept the SHA-256 of the whole file next to it. Before writing, the two were compared and a mismatch raised an alert. I edited a line to see what would happen:
+
+```text
+verify = False      # alert
+log_event(...)      # any other event
+verify = True       # as if nothing had happened
+```
+
+`log_event` called the check, **ignored the result**, added its line and computed the hash of the already tampered file. The system itself erased the evidence. And even if it stopped, anyone can recompute a hash that has no key.
+
+Worse still, the log recorded the details of each operation.
+
+```text
+Target: ana | Criptografia: 9.5 | Status: SUCCESS
+```
+
+All the grades I had taken such trouble to encrypt **were in clear text in the file next door**.
+
+The alternative is to chain the entries with a secret key. Each tag depends on the previous one:
+
+$$
+t_i = \mathrm{HMAC}_K(i \,\|\, t_{i-1} \,\|\, \text{event}_i)
+$$
+
+<AuditChain lang="en" />
+
+Editing, inserting or reordering breaks the chain from that point on. **Deleting the end doesn't break it**, because what remains is still a correct chain. It is only detected if the number of entries and the last tag are kept on another machine. And if the attacker gets the key, they can rewrite everything. That is why serious systems send the log elsewhere as it is produced.
+
+## What I take away
+
+When I finished the assignment, the list of algorithms seemed like the important part. Now I think the useful questions are others:
+
+- What exactly does this signature claim, read without context?
+- Where does each piece of data I decide with come from, and who can change it?
+- When a check fails, what does the program do next?
+- Is there another copy of the secret, less well protected?
+
+The demonstration covers the attacks described. It is not a full audit, and I wouldn't use this system with real grades.
+
+## Repeating the attacks
+
+```bash
+git clone https://github.com/kowyy/cripto_practica_25_26
+pip install cryptography
+python audit_probe.py cripto_practica_25_26
+```
+
+The program works in a temporary folder with made-up users.
+
+- [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), AES-GCM and its nonce requirements
+- [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017), RSA-OAEP and RSA-PSS
+- [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280), certificates and chain validation
+- [OWASP · Password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)

@@ -5,12 +5,15 @@ date: 2026-12-18
 subject: Hardware
 kind: apuntes
 tags: [pantallas, gráficos, color, electrónica]
+plate: lcd
 draft: true
 ---
 
 import Graph from "../../../components/lab/Graph.astro";
 import Pixel from "../../../components/screens/Pixel.astro";
 import Zones from "../../../components/screens/Zones.astro";
+import Gamma from "../../../components/screens/Gamma.astro";
+import Malus from "../../../components/screens/Malus.astro";
 import Scan from "../../../components/screens/Scan.astro";
 import Flow from "../../../components/lab/Flow.astro";
 import Plot from "../../../components/lab/Plot.astro";
@@ -27,7 +30,23 @@ A distancia normal, el ojo apenas distingue esas franjas. La luz de las tres est
 
 En el ejemplo inicial guardamos tres números de 8 bits por píxel. El rojo vale 255, el verde 163 y el azul 66. En hexadecimal son `FF`, `A3` y `42`. De ahí sale **`#FFA342`**. Hay $256^3 = 16\,777\,216$ combinaciones de códigos RGB.
 
-Un código indica cómo interpretar un color en un espacio determinado. En sRGB, 128 está cerca de la mitad de la escala numérica, pero corresponde aproximadamente al 22 % de la intensidad lineal del canal. La ampliación muestra los códigos de forma esquemática. La geometría real también varía entre paneles.
+Un código indica cómo interpretar un color en un espacio determinado. La ampliación los muestra de forma esquemática, y la geometría real varía entre paneles.
+
+### El 128 no es la mitad
+
+Los códigos no son proporcionales a la luz. En sRGB, 128 está en mitad de la escala numérica y emite aproximadamente el 22 % de la luz del blanco. Compruébalo con tus propios ojos.
+
+<Gamma />
+
+Hay que subir hasta 188 para igualar la mitad de la luz. La relación entre un código $v$, de 0 a 1, y la intensidad $L$ es una curva con un pequeño tramo recto al principio:
+
+$$
+L = \begin{cases} v / 12{,}92 & v \le 0{,}04045 \\[4pt] \left(\dfrac{v + 0{,}055}{1{,}055}\right)^{2{,}4} & v > 0{,}04045 \end{cases}
+$$
+
+La razón es el ojo. Distinguimos mucho mejor dos tonos oscuros que dos claros. Con 256 códigos repartidos de forma lineal, las sombras tendrían escalones visibles y las luces desperdiciarían códigos indistinguibles. La curva gasta más códigos donde hacen falta.
+
+Tiene una consecuencia para quien programa. **Promediar códigos no es promediar luz.** Al reducir una imagen, desenfocarla o mezclar dos colores hay que pasar a intensidad lineal, operar y volver a codificar. Si se omite el paso, el borde entre un rojo y un verde saturados sale más oscuro de lo que debería.
 
 ## Del programa al panel
 
@@ -65,6 +84,20 @@ Una forma útil de clasificar las pantallas es seguir la luz hacia atrás. ¿Sal
 ### LCD y sus variantes
 
 En un LCD transmisivo, una fuente trasera ilumina el panel. Un difusor reparte la luz y un primer polarizador deja pasar una orientación de su campo eléctrico. Al cambiar la tensión de una celda, sus cristales líquidos modifican la polarización de la luz que la atraviesa. El segundo polarizador convierte ese cambio en una variación de intensidad. Los filtros de color separan los canales.
+
+<Malus />
+
+Un polarizador deja pasar la componente del campo que está alineada con él. Como la intensidad depende del cuadrado del campo, la **ley de Malus** relaciona la luz que sale con el ángulo $\theta$ entre la polarización y el eje del polarizador:
+
+$$
+I = I_0 \cos^2\theta
+$$
+
+En la figura los polarizadores están cruzados. Sin giro, $\theta$ vale 90° y no pasa nada. Cuando el cristal gira la polarización un ángulo $\alpha$, quedan $90° - \alpha$ y la fórmula se convierte en $\operatorname{sen}^2\alpha$. La celda no emite nada. **Es una persiana analógica** con la lámpara siempre encendida detrás.
+
+El modelo del giro describe bien un panel TN. En IPS y VA los cristales se mueven de otra manera, pero el principio es el mismo: cambiar la polarización y dejar que el segundo polarizador la convierta en brillo. La persiana sale cara. Entre los polarizadores, los filtros de color y la parte opaca de cada celda, a la superficie llega menos de una décima parte de la luz de la lámpara.
+
+La tensión se invierte continuamente, normalmente en cada fotograma. Un campo siempre en el mismo sentido arrastraría iones hacia un lado y dejaría una imagen residual. La celda responde al valor absoluto de la tensión, así que el cambio de signo no se aprecia.
 
 Para dibujar el sol sobre negro, las celdas del fondo tienen que bloquear casi toda la luz. Siempre se escapa algo. Podemos atenuar la iluminación por zonas, pero ¿qué pasa si una estrella comparte zona con el cielo negro?
 
@@ -113,6 +146,10 @@ En **3LCD**, tres paneles modulan los primarios antes de recombinarlos. **LCoS**
 
 En muchos paneles las filas se actualizan de forma sucesiva. La barra del ejemplo se desplaza hacia la derecha. Detén el barrido a mitad de camino. La parte de arriba ya contiene la posición nueva y la parte de abajo conserva la anterior.
 
+Se hace por filas para ahorrar cables. Una pantalla Full HD tiene 1920 × 3 columnas de subpíxeles y 1080 filas. Conectar cada uno por separado exigiría más de seis millones de hilos. Con una **matriz activa** bastan 5760 de columna y 1080 de fila: se activa una fila, sus transistores se abren, las columnas cargan los valores y un condensador diminuto los conserva hasta la siguiente vuelta.
+
+El tiempo es justo. A 60 Hz, sin contar los intervalos de temporización, cada fila dispone de $16{,}67\ \text{ms} / 1080 \approx 15{,}4\ \mu\text{s}$ para cargarse. En un panel 4K a 240 Hz con la misma organización quedan menos de 2 µs. Es una de las razones por las que resulta difícil aumentar a la vez la resolución y la frecuencia.
+
 <Scan />
 
 Esa mezcla transitoria puede ocurrir durante una actualización normal. La diferencia se aprecia **al terminar**. Si la fuente se mantiene estable durante el barrido, toda la barra acaba alineada. Si el controlador cambia de búfer mientras lee, puede completar la pantalla con partes de dos fotogramas. Ese corte se llama *tearing*.
@@ -127,7 +164,19 @@ Los **Hz** cuentan los refrescos por segundo. Los **FPS** cuentan los fotogramas
 
 La curva sigue $T = 1000/f$ para obtener milisegundos a partir de hercios. A 60 Hz hay 16,67 ms entre refrescos. A 120 Hz quedan 8,33 ms y a 240 Hz, 4,17 ms.
 
-El **tiempo de respuesta** mide cuánto tarda un píxel en cambiar de estado. Si una transición tarda más que el intervalo disponible, puede quedar una estela. Incluso con una transición casi instantánea, una imagen fija durante todo el refresco puede verse borrosa cuando los ojos siguen un objeto en movimiento. La **latencia** desde que pulsas una tecla hasta que ves el resultado incluye también la entrada, el procesamiento, las colas y el barrido.
+El **tiempo de respuesta** mide cuánto tarda un píxel en cambiar de estado. Si una transición tarda más que el intervalo disponible, puede quedar una estela. Incluso con una transición casi instantánea, una imagen fija durante todo el refresco puede verse borrosa cuando los ojos siguen un objeto en movimiento.
+
+El motivo está en la retina. Los ojos se desplazan de forma continua, pero el objeto se queda quieto en la pantalla hasta el siguiente fotograma. Durante ese tiempo su imagen resbala sobre la retina. El ancho de la estela es la velocidad por el tiempo que permanece encendida la imagen:
+
+$$
+\text{borrosidad} = v \cdot t_{\text{visible}}
+$$
+
+<Plot title="Borrosidad por persistencia" caption="Objeto a 960 píxeles por segundo, píxeles de respuesta instantánea e imagen visible durante todo el refresco, con un fotograma nuevo en cada uno." xLabel="Hz" yLabel="Estela (px)" min={24} max={500} value={60} fn={hz => 960 / hz} />
+
+A 60 Hz son 16 píxeles, por muy rápido que sea el panel. Hay dos salidas. Mostrar más fotogramas distintos, o **apagar la imagen** durante parte del refresco. Con la luz encendida solo 2 ms de los 16,67, la estela baja a unos 2 píxeles, a cambio de brillo y de un posible parpadeo. Por eso un CRT, que ilumina cada punto un instante, se veía tan nítido en movimiento.
+
+La **latencia** desde que pulsas una tecla hasta que ves el resultado incluye también la entrada, el procesamiento, las colas y el barrido.
 
 ## Resolución, brillo y detalle
 
@@ -156,6 +205,20 @@ En el LCD del ejemplo, una zona comparte luz con la estrella. Aunque las celdas 
 <summary>¿Cuántos refrescos ocupa un fotograma de 30 FPS a 120 Hz?</summary>
 
 Cuatro, si ambas frecuencias son estables. El fotograma dura 33,33 ms y cada refresco ocupa 8,33 ms.
+
+</details>
+
+<details data-sfx="none">
+<summary>¿Qué código emite la mitad de luz que el 255?</summary>
+
+El 188, aproximadamente. El 128 emite el 22 % porque los códigos sRGB siguen una curva y no una recta.
+
+</details>
+
+<details data-sfx="none">
+<summary>Un panel de 240 Hz recibe un juego a 60 FPS. ¿Cuánta estela deja un objeto a 960 píxeles por segundo?</summary>
+
+La misma que uno de 60 Hz, unos 16 píxeles. Cada imagen se repite cuatro refrescos y sigue visible 16,67 ms. Lo que cuenta es el tiempo que dura cada fotograma distinto.
 
 </details>
 

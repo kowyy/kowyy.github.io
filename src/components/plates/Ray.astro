@@ -1,0 +1,9 @@
+---
+// Línea animada entre dos puntos de dos caras: [cara, u, v, altura sobre la cara]
+import type { sceneCamera } from "../../lib/iso";
+type End = [string, number, number, number?];
+interface Props { cam: ReturnType<typeof sceneCamera>; from: End; to: End; color?: string }
+const { cam, from, to, color = "var(--accent)" } = Astro.props;
+const [a, b] = [cam.point(...from), cam.point(...to)];
+---
+<line class="ray" data-ray={`${from.join()} ${to.join()}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={color} />

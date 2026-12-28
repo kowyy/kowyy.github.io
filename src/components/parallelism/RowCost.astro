@@ -1,0 +1,28 @@
+---
+import { Image } from "astro:assets";
+import Figure from "../lab/Figure.astro";
+import render from "../../assets/parallelism/render.webp";
+import { rowMs } from "./rows";
+import type { Lang } from "../../i18n";
+const es = (Astro.props as { lang: Lang }).lang === "es";
+const max = Math.max(...rowMs);
+const area = `M0 0${rowMs.map((v, i) => `L${(100 * v / max).toFixed(1)} ${i}V${i + 1}`).join("")}L0 270z`;
+const tr = es
+  ? { t: "Lo que cuesta cada fila", c: "A la derecha, el tiempo de cada fila de la imagen en un hilo. Una fila de cielo tarda 1 ms. Una que atraviesa las esferas de espejo tarda casi 5.", a: "Esferas mates y de espejo sobre un suelo gris" }
+  : { t: "What each row costs", c: "On the right, the time of each image row on one thread. A row of sky takes 1 ms. One that crosses the mirror spheres takes almost 5.", a: "Matte and mirror spheres on a grey floor" };
+---
+<Figure title={tr.t} caption={tr.c}>
+  <div class="cost">
+    <Image src={render} alt={tr.a} widths={[480]} sizes="480px" data-no-zoom />
+    <svg viewBox="0 0 100 270" preserveAspectRatio="none" aria-hidden="true"><path d={area} fill="var(--accent-2)" /></svg>
+  </div>
+  <p class="scale"><span>0 ms</span><span>{max.toFixed(1)} ms</span></p>
+</Figure>
+<style>
+  .cost { display: grid; grid-template-columns: 1fr 30%; gap: .5rem; }
+  .cost :global(img) { display: block; width: 100%; height: auto; border: 0; border-radius: 0; }
+  /* fuera del flujo: la altura la manda la imagen y cada fila queda a su altura */
+  .cost { position: relative; }
+  .cost svg { position: absolute; right: 0; top: 0; width: 30%; height: 100%; min-height: 0; }
+  .scale { display: flex; justify-content: space-between; width: 30%; margin: .3rem 0 0 auto; font: .78rem var(--font-mono); color: var(--muted); }
+</style>

@@ -1,7 +1,13 @@
 ---
+// Apuntes como libros tumbados: una balda por materia y el título en el lomo. Al lado, la
+// biblioteca de la casa, donde se asoma el libro que se señala (src/house/stock.ts).
+import "../styles/listing.css";
 import Base from "../layouts/Base.astro";
+import Stage from "../components/Stage.astro";
 import { notes, readingTime } from "../lib/content";
-import { t, fmtDate, routes, type Lang } from "../i18n";
+import { t, fill, fmtDate, routes, type Lang } from "../i18n";
+import { WALLS } from "../house/plan";
+import { books, cloths, hash } from "../house/stock";
 
 interface Props {
   lang: Lang;
@@ -11,111 +17,125 @@ const tr = t(lang);
 const all = await notes(lang);
 const count = (xs: string[]) =>
   [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
-const subjectOf = (n: (typeof all)[number]) => n.data.subject ?? tr.other;
-const subjects = count(all.map(subjectOf));
 const tags = count(all.flatMap((n) => n.data.tags)).map(([x]) => x);
+const cloth = cloths(all);
 
-// Cada materia tiene su color de lomo, igual en todas sus libretas
-const spines = ["#d25a4c", "#5b7fd1", "#4fb3a9", "#e8c15a", "#e08aa8", "#9a7fd1"];
-const spineOf = (s: string) => spines[[...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % spines.length];
+const items = all.map((n, i) => ({
+  n, i, subject: n.data.subject ?? tr.other, href: `${routes.notes[lang]}/${n.slug}`, cloth: cloth(n),
+  meta: [n.data.subject ?? tr.kind1[n.data.kind], fill(tr.minRead, { n: readingTime(n.body) }), fmtDate(n.data.date, lang)].join(" · "),
+  // ningún libro mide lo mismo ni está perfectamente alineado
+  size: 84 + (hash(n.slug) % 4) * 4, shift: ((hash(n.slug) >>> 5) % 3) * 4,
+}));
+// Materias por actividad reciente. A partir de PILE libros, la balda ocupa todo el ancho y se hacen dos pilas
+const PILE = 6;
+const shelves = [...new Set(items.map((x) => x.subject))].map((subject) => {
+  const own = items.filter((x) => x.subject === subject), half = Math.ceil(own.length / 2);
+  return { subject, cloth: own[0].cloth, n: own.length, piles: own.length > PILE ? [own.slice(0, half), own.slice(half)] : [own] };
+});
+const first = items[0];
 ---
 
 <Base title={tr.nav.notes} description={tr.notesDesc}>
-  <div class="wrap page">
+  <div class="wrap listing">
     <header>
-      <p class="kicker pixel">{tr.hotspots.shelf.hint}</p>
       <h1>{tr.notesTitle}</h1>
       <p class="sub">{tr.notesSub}</p>
     </header>
 
-    {all.length === 0 && <p class="empty-shelf">{tr.emptyShelf}</p>}
+    {!first && <p class="nothing">{tr.emptyShelf}</p>}
 
-    {
-      all.length > 0 && (
-        <form class="filters" data-filters role="search" onsubmit="return false" data-count-of={tr.countOfNotes}>
-          <label class="search">
-            <span class="visually-hidden">{tr.search}</span>
-            <input type="search" name="q" placeholder={tr.searchNotesPh} autocomplete="off" />
-          </label>
-          <fieldset>
-            <legend>{tr.subjectLabel}</legend>
-            {subjects.map(([s, n]) => (
-              <button type="button" class="chip" data-kind="subject" data-value={s} aria-pressed="false" style={`--spine:${spineOf(s)}`}>
-                <i class="dot" aria-hidden="true" />
-                {s} <small>{n}</small>
-              </button>
+    {first && (<>
+      <Stage
+        floor={{ id: "notes", wall: WALLS.notes, items: books(all) }}
+        href={first.href} title={first.n.data.title} text={first.n.data.description} meta={first.meta}
+        lang={first.n.fallback ? first.n.lang : undefined}
+      />
+      <form class="filters" data-filters role="search" onsubmit="return false" data-count-of={tr.countOfNotes}>
+        <label class="search">
+          <span class="visually-hidden">{tr.search}</span>
+          <input type="search" name="q" placeholder={tr.searchNotesPh} autocomplete="off" />
+        </label>
+        <div class="group" role="group" aria-labelledby="f-subject">
+          <span id="f-subject">{tr.subjectLabel}</span>
+          <div>
+            {shelves.map((s) => (
+              <button type="button" class="pick" data-kind="subject" data-value={s.subject} aria-pressed="false">{s.subject} <small>{s.n}</small></button>
             ))}
-          </fieldset>
-          <fieldset class="tag-filter" data-tag-filter hidden>
-            <legend>{tr.tagsLabel}</legend>
-            {tags.map((x) => (
-              <button type="button" class="chip" data-kind="tag" data-value={x} aria-pressed="false">
-                #{x} <small />
-              </button>
-            ))}
-          </fieldset>
-        </form>
-      )
-    }
-
-    <p class="result" aria-live="polite" data-result></p>
-    <div class="grid" data-grid>
-      {
-        all.map((n, i) => {
-          const s = subjectOf(n);
-          return (
-            <article
-              class:list={["card", { featured: i === 0 }]}
-              data-card
-              data-subject={s}
-              data-tags={n.data.tags.join("|")}
-              data-search={[n.data.title, n.data.description, s, ...n.data.tags].join(" ").toLowerCase()}
-              style={`--spine:${spineOf(s)}`}
-            >
-              <div class="cover" aria-hidden="true">
-                <span class="latest pixel">{tr.latest}</span>
-                <span class="big pixel">{s}</span>
+          </div>
+        </div>
+        <div class="group" role="group" aria-labelledby="f-tag" data-tag-filter hidden>
+          <span id="f-tag">{tr.tagsLabel}</span>
+          <div>
+            {tags.map((x) => <button type="button" class="pick" data-kind="tag" data-value={x} aria-pressed="false">{x} <small /></button>)}
+          </div>
+        </div>
+      </form>
+      <div>
+        <p class="result" aria-live="polite" data-result></p>
+        <div class="shelves">
+          {shelves.map((s) => (
+            <section class:list={["shelf", { wide: s.piles.length > 1 }]} data-shelf>
+              <h2>{s.subject} <small>{s.n}</small></h2>
+              <div class="piles">
+                {s.piles.map((pile) => (
+                  <ul>
+                    {pile.map((x) => (
+                      <li
+                        data-card
+                        data-n={x.i}
+                        data-subject={x.subject}
+                        data-tags={x.n.data.tags.join("|")}
+                        data-search={[x.n.data.title, x.n.data.description, x.subject, ...x.n.data.tags].join(" ").toLowerCase()}
+                        data-text={x.n.data.description ?? ""}
+                        data-meta={x.meta}
+                        style={`--cloth:${x.cloth};--size:${x.size}%;--shift:${x.shift}px`}
+                      >
+                        <a href={x.href} lang={x.n.fallback ? x.n.lang : undefined}>{x.n.data.title}</a>
+                        {x.n.data.draft && <span class="visually-hidden">{tr.draft}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                ))}
               </div>
-              <div class="body">
-                <div class="top">
-                  <span class="subject">{s}</span>
-                  {n.data.draft && <span class="tag draft">{tr.draft}</span>}
-                  {n.fallback && <span class="tag" lang={n.lang}>{n.lang.toUpperCase()}</span>}
-                </div>
-                <h3>
-                  <a href={`${routes.notes[lang]}/${n.slug}`} lang={n.fallback ? n.lang : undefined}>
-                    {n.data.title}
-                  </a>
-                </h3>
-                {n.data.description && <p>{n.data.description}</p>}
-                <footer>
-                  <ul class="tags">{n.data.tags.slice(0, 4).map((x) => <li>#{x}</li>)}</ul>
-                  <span class="meta">
-                    {tr.minRead.replace("{n}", String(readingTime(n.body)))} ·{" "}
-                    <time datetime={n.data.date.toISOString()}>{fmtDate(n.data.date, lang)}</time>
-                  </span>
-                </footer>
-              </div>
-            </article>
-          );
-        })
-      }
-    </div>
-    <p class="empty" data-empty hidden>
-      {tr.noMatch} <button type="button" class="link" data-clear>{tr.clearFilters}</button>
-    </p>
+            </section>
+          ))}
+        </div>
+        <p class="empty" data-empty hidden>
+          {tr.noMatch} <button type="button" class="link" data-clear>{tr.clearFilters}</button>
+        </p>
+      </div>
+    </>)}
   </div>
 </Base>
 
 <script>
+  import { mountStage, onPoint } from "../house/stage";
   const form = document.querySelector<HTMLFormElement>("[data-filters]");
   if (form) {
     const input = form.querySelector<HTMLInputElement>("input[name=q]")!;
-    const chips = [...form.querySelectorAll<HTMLButtonElement>("button.chip")];
+    const picks = [...form.querySelectorAll<HTMLButtonElement>("button[data-kind]")];
     const tagBox = form.querySelector<HTMLElement>("[data-tag-filter]")!;
     const cards = [...document.querySelectorAll<HTMLElement>("[data-card]")];
+    const shelves = [...document.querySelectorAll<HTMLElement>("[data-shelf]")];
     const result = document.querySelector<HTMLElement>("[data-result]")!;
     const empty = document.querySelector<HTMLElement>("[data-empty]")!;
+
+    // La biblioteca: el libro señalado se asoma en la estantería y debajo sale de qué va
+    const aside = document.querySelector<HTMLElement>("[data-stage]")!;
+    const part = (k: string) => aside.querySelector<HTMLElement>(`[data-${k}]`)!;
+    const stage = mountStage(aside.querySelector("canvas")!, JSON.parse(aside.dataset.floor!));
+    let current = cards[0];
+    const point = (c: HTMLElement) => {
+      current = c;
+      const a = c.querySelector("a")!, lang = a.getAttribute("lang") ?? "";
+      (part("to") as HTMLAnchorElement).href = a.href;
+      part("title").textContent = a.textContent;
+      part("text").textContent = c.dataset.text!;
+      part("meta").textContent = c.dataset.meta!;
+      for (const k of ["title", "text"]) lang ? (part(k).lang = lang) : part(k).removeAttribute("lang");
+      stage.point(Number(c.dataset.n));
+    };
+    onPoint(cards, point);
 
     // Estado en la URL: /apuntes?subject=Hardware&tag=color&q=gpu
     type Key = "subject" | "tag";
@@ -136,7 +156,7 @@ const spineOf = (s: string) => spines[[...s].reduce((h, c) => (h * 31 + c.charCo
         for (const c of cards.filter(inSubject)) for (const x of tagsOf(c)) related.set(x, (related.get(x) ?? 0) + 1);
       for (const x of [...sel.tag]) if (!related.has(x)) sel.tag.delete(x);
       tagBox.hidden = !related.size;
-      for (const b of chips)
+      for (const b of picks)
         if (b.dataset.kind === "tag") {
           b.hidden = !related.has(b.dataset.value!);
           b.querySelector("small")!.textContent = String(related.get(b.dataset.value!) ?? "");
@@ -148,16 +168,16 @@ const spineOf = (s: string) => spines[[...s].reduce((h, c) => (h * 31 + c.charCo
           [...sel.tag].every((x) => tagsOf(c).includes(x)) &&
           (!q || q.split(/\s+/).every((w) => c.dataset.search!.includes(w)));
         c.hidden = !ok;
-        // El primero que queda a la vista es la portada
-        c.classList.toggle("featured", ok && shown === 0);
         if (ok) shown++;
       }
-      for (const b of chips) b.setAttribute("aria-pressed", String(sel[b.dataset.kind as Key].has(b.dataset.value!)));
+      for (const s of shelves) s.hidden = !s.querySelector("[data-card]:not([hidden])");
+      for (const b of picks) b.setAttribute("aria-pressed", String(sel[b.dataset.kind as Key].has(b.dataset.value!)));
       const filtered = sel.subject.size || sel.tag.size || q;
       result.textContent = filtered
         ? form!.dataset.countOf!.replace("{n}", String(shown)).replace("{total}", String(cards.length))
         : "";
       empty.hidden = shown > 0;
+      if (shown && current.hidden) point(cards.find((c) => !c.hidden)!);
       const u = new URL(location.href);
       u.search = "";
       sel.subject.forEach((s) => u.searchParams.append("subject", s));
@@ -166,7 +186,7 @@ const spineOf = (s: string) => spines[[...s].reduce((h, c) => (h * 31 + c.charCo
       history.replaceState(null, "", u);
     }
 
-    for (const b of chips)
+    for (const b of picks)
       b.addEventListener("click", () => {
         const set = sel[b.dataset.kind as Key];
         set.has(b.dataset.value!) ? set.delete(b.dataset.value!) : set.add(b.dataset.value!);
@@ -184,258 +204,48 @@ const spineOf = (s: string) => spines[[...s].reduce((h, c) => (h * 31 + c.charCo
 </script>
 
 <style>
-  .page {
-    padding-top: 2.5rem;
-  }
-  .kicker {
-    margin: 0;
-    color: var(--accent-2);
-  }
-  h1 {
-    margin: 0.1rem 0 0.4rem;
-  }
-  .sub {
-    margin: 0;
-    color: var(--muted);
-  }
-  .empty-shelf {
-    margin-top: 2.5rem;
-    padding: 2rem 1.5rem;
-    text-align: center;
-    color: var(--muted);
-    border: 2px dashed var(--line);
-    border-radius: 8px;
-  }
+  .nothing { margin: 2rem 0 0; color: var(--muted); }
+  .shelves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 2.5rem 2rem; }
+  .shelf { display: flex; flex-direction: column; justify-content: flex-end; }
+  .wide { grid-column: 1 / -1; }
+  .piles { display: flex; align-items: flex-end; gap: 2rem; }
+  ul { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
 
-  /* filtros: mismo panel que en Proyectos */
-  .filters {
-    display: grid;
-    gap: 0.75rem;
-    margin-block: 2rem 1rem;
-    padding: 1rem;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-  }
-  .search input {
-    width: 100%;
-    padding: 0.55rem 0.8rem;
-    font: inherit;
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-  .search input:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-  fieldset {
+  /* la balda, con su rótulo en el canto */
+  h2 {
+    order: 1;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  legend {
-    float: left;
-    min-width: 6.5rem;
-    margin-right: 0.3rem;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
-  .chip small {
-    opacity: 0.7;
-  }
-  .tag-filter {
-    padding-top: 0.75rem;
-    border-top: 1px dashed var(--line);
-  }
-  .tag-filter button.chip[aria-pressed="false"] {
-    color: var(--accent-2);
-  }
-  .dot {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 2px;
-    background: var(--spine);
-  }
-  .result {
-    min-height: 1.5em;
-    margin: 0 0 0.75rem;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-
-  /* rejilla: el primero visible ocupa toda la fila como portada */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-    gap: 1rem;
-  }
-  .card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-top: 4px solid var(--spine);
-    border-radius: 10px;
-    overflow: hidden;
-    transition: border-color 0.15s, translate 0.15s, box-shadow 0.15s;
-  }
-  .card:hover,
-  .card:focus-within {
-    border-color: var(--spine);
-    translate: 0 -2px;
-    box-shadow: 4px 4px 0 color-mix(in srgb, var(--spine) 35%, transparent);
-  }
-  .cover {
-    display: none;
-  }
-  .body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem 1.2rem;
-  }
-  .featured {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    border-top-width: 1px;
-  }
-  .featured .cover {
-    position: relative;
-    display: flex;
-    flex-direction: column;
     justify-content: space-between;
-    flex: 0 0 38%;
-    padding: 1.2rem 1.4rem;
-    color: #fff;
-    background:
-      linear-gradient(color-mix(in srgb, #fff 14%, transparent) 1px, transparent 1px) 0 0 / 100% 14px,
-      linear-gradient(90deg, color-mix(in srgb, #fff 14%, transparent) 1px, transparent 1px) 0 0 / 14px 100%,
-      var(--spine);
-  }
-  .latest {
-    font-size: 0.9rem;
-    opacity: 0.85;
-  }
-  .big {
-    font-size: clamp(2rem, 5vw, 3.4rem);
-    line-height: 1;
-    overflow-wrap: anywhere;
-  }
-  .featured .body {
-    padding: 1.6rem 1.8rem;
-    gap: 0.7rem;
-  }
-  .featured .subject {
-    display: none;
-  }
-  .featured h3 {
-    font-size: clamp(1.4rem, 3vw, 1.9rem);
-  }
-  .featured p {
-    font-size: 1.05rem;
-  }
-  .top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-    font-size: 0.8rem;
-  }
-  .top:empty {
-    display: none;
-  }
-  .subject {
-    color: var(--text);
-    font-family: var(--font-pixel);
-    font-size: 0.95rem;
-  }
-  .tag {
-    padding: 0 0.45rem;
-    border-radius: 4px;
-    background: var(--surface-2);
-    color: var(--muted);
-  }
-  .tag.draft {
-    color: var(--accent-3);
-    background: none;
-    border: 1px dashed currentColor;
-  }
-  h3 {
     margin: 0;
-    font-family: var(--font-display);
+    padding: 0.3rem 0.75rem 0.4rem;
+    color: #2b2136;
+    background: #d9b67a;
+    border-top: 3px solid #ecd29e;
+    border-bottom: 3px solid #a87f4c;
+    font-size: 1rem;
     font-weight: 600;
-    font-size: 1.2rem;
   }
-  h3 a {
-    color: var(--text);
-    text-decoration: none;
+  h2 small { font-size: 0.88rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  /* cada libro, visto por el lomo */
+  li {
+    position: relative;
+    width: var(--size);
+    margin-left: var(--shift);
+    background: var(--cloth);
+    border-top: 3px solid color-mix(in srgb, var(--cloth) 80%, #fff);
+    border-bottom: 3px solid color-mix(in srgb, var(--cloth) 65%, #000);
+    transition: translate 0.14s ease-out;
   }
-  h3 a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  p {
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.95rem;
-    flex: 1;
-  }
-  footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 0.75rem;
-    margin-top: 0.4rem;
-  }
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.15rem 0.6rem;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    color: var(--accent-2);
-    font-size: 0.8rem;
-  }
-  .meta {
-    color: var(--muted);
-    font-size: 0.8rem;
-    white-space: nowrap;
-  }
-  @media (max-width: 640px) {
-    .featured {
-      flex-direction: column;
-    }
-    .featured .cover {
-      flex-basis: auto;
-      gap: 1.5rem;
-    }
-  }
-  .empty {
-    color: var(--muted);
-  }
-  .link {
-    font: inherit;
-    color: var(--accent);
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    text-decoration: underline;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .card:hover,
-    .card:focus-within {
-      translate: none;
-    }
-  }
+  li::before, li::after { content: ""; position: absolute; inset-block: 0; width: 3px; background: #efe3c8; opacity: 0.75; pointer-events: none; }
+  li::before { left: 9px; }
+  li::after { right: 9px; }
+  li a { display: block; padding: 0.45rem 1.6rem 0.55rem; color: #f6efdc; font-size: 1rem; line-height: 1.35; text-decoration: none; text-wrap: balance; }
+  li:hover, li:focus-within { translate: 12px 0; }
+  /* el hueco que deja al salir sigue siendo suyo: si no, por el borde izquierdo entra y sale sin parar */
+  li:hover a::before { content: ""; position: absolute; inset: -3px 100% -3px -12px; }
+  li a:focus-visible { outline-offset: 5px; }
+  @media (max-width: 859px) { .shelves { gap: 2rem 1.5rem; } }
+  @media (max-width: 560px) { .shelves { display: block; } .shelf + .shelf { margin-top: 1.75rem; } .piles { display: block; } }
+  @media (prefers-reduced-motion: reduce) { li { transition: none; } }
 </style>

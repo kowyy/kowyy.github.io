@@ -1,0 +1,24 @@
+---
+// Barras horizontales con el valor escrito. `log`: escala logarítmica, para magnitudes muy distintas.
+import Figure from "./Figure.astro";
+interface Props { title: string; caption: string; rows: { label: string; value: number; text: string; hot?: boolean }[]; log?: boolean }
+const { title, caption, rows, log = false } = Astro.props;
+const vs = rows.map((r) => r.value), hi = Math.max(...vs), lo = Math.min(...vs) / 2.5;
+const pct = (v: number) => 100 * (log ? Math.log(v / lo) / Math.log(hi / lo) : v / hi);
+---
+<Figure {title} {caption}>
+  <dl class="bars">
+    {rows.map((r) => (
+      <div><dt>{r.label}</dt><dd><span class:list={["bar", { hot: r.hot }]} style={`width:${pct(r.value).toFixed(1)}%`}></span><b>{r.text}</b></dd></div>
+    ))}
+  </dl>
+</Figure>
+<style>
+  .bars { margin: 0; display: grid; gap: .7rem; }
+  dt { font-size: .92rem; line-height: 1.35; }
+  dd { margin: .15rem 0 0; display: grid; grid-template-columns: 1fr 9.5rem; gap: .75rem; align-items: center; }
+  .bar { display: block; height: .7rem; background: var(--accent-2); }
+  .bar.hot { background: var(--accent); }
+  b { font: .85rem var(--font-mono); }
+  @media (max-width: 560px) { dd { grid-template-columns: 1fr 7rem; } b { font-size: .76rem; } }
+</style>

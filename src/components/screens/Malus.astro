@@ -1,0 +1,37 @@
+---
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+---
+<screen-malus>
+  <Figure title="Una válvula de luz" caption="La flecha es la orientación del campo eléctrico. Modelo ideal: polarizadores perfectos y un cristal que solo gira la polarización. La luz sin polarizar pierde la mitad en el primer polarizador.">
+    <svg viewBox="0 0 600 190" role="img" aria-label="Luz que atraviesa un polarizador vertical, un cristal que la gira y un polarizador horizontal">
+      <path d="M10 95H590" stroke="var(--line)" stroke-width="2" />
+      <circle cx="42" cy="95" r="24" fill="var(--accent)" />
+      {[["Polarizador", 140, true], ["Polarizador", 440, false]].map(([n, x, v]) => <g><rect x={Number(x) - 40} y="45" width="80" height="100" fill="var(--paper)" stroke="var(--accent-2)" stroke-width="1.5" />{Array.from({ length: 9 }, (_, i) => <path d={v ? `M${Number(x) - 32 + i * 8} 52V138` : `M${Number(x) - 34} ${55 + i * 10}h68`} stroke="var(--accent-2)" opacity=".5" />)}<text x={x} y="166" text-anchor="middle">{n}</text></g>)}
+      <rect x="250" y="45" width="80" height="100" fill="var(--paper)" stroke="var(--accent-2)" stroke-width="1.5" /><text x="290" y="166" text-anchor="middle">Cristal</text>
+      <path d="M200 67V123" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" />
+      <path data-arrow d="M290 67V123" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" />
+      <rect x="520" y="55" width="70" height="80" fill="#000" stroke="var(--line)" /><rect data-out x="520" y="55" width="70" height="80" fill="#fff" />
+    </svg>
+    <div slot="controls" class="controls">
+      <Slider label="Giro del cristal" name="deg" min={0} max={90} value={60} unit="°" />
+      <output class="reading"></output>
+    </div>
+  </Figure>
+</screen-malus>
+<style>screen-malus { display: block; } text { font: 13px var(--font-mono); fill: var(--text); }</style>
+<script>
+  for (const el of document.querySelectorAll("screen-malus")) {
+    const input = el.querySelector("input")!, out = el.querySelector("output")!;
+    const draw = () => {
+      const a = input.valueAsNumber, k = Math.sin((a * Math.PI) / 180) ** 2;
+      el.querySelector("[data-arrow]")!.setAttribute("transform", `rotate(${a} 290 95)`);
+      // El navegador trabaja en sRGB: se codifica la intensidad para que el gris sea el que toca
+      const s = k <= 0.0031308 ? 12.92 * k : 1.055 * k ** (1 / 2.4) - 0.055;
+      el.querySelector("[data-out]")!.setAttribute("fill", `rgb(${[s, s, s].map((v) => Math.round(v * 255)).join(" ")})`);
+      out.textContent = `sen²(${a}°) = ${k.toFixed(2)} · sale el ${(k * 50).toFixed(1)} % de la luz de la lámpara`;
+    };
+    input.addEventListener("input", draw);
+    draw();
+  }
+</script>

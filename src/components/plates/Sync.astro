@@ -1,0 +1,70 @@
+---
+// Journey: el portátil y el móvil se pasan archivos, sin servidor en medio.
+import Plate from "./Plate.astro";
+import Slab from "../iso/Slab.astro";
+import Ray from "./Ray.astro";
+import { rr, sceneCamera, type Scene, type V3 } from "../../lib/iso";
+import type { Lang } from "../../i18n";
+interface Props { lang: Lang; mini?: boolean }
+const { lang, mini } = Astro.props;
+const alt = { es: "Un portátil y un móvil con Journey abierto que intercambian archivos directamente", en: "A laptop and a phone running Journey, exchanging files directly" }[lang];
+
+const LAP: V3 = [-120, 118, 7], PHONE: V3 = [215, -50, 0];
+const files: V3[] = [[42, 20, 168], [98, -4, 186], [154, -28, 178]];
+const scene: Scene = {
+  w: 800, h: 560,
+  planes: {
+    deck: { face: "flat", closed: 0, open: 0, at: [-120, 38, 0] },
+    lid: { face: "up", closed: 0, open: 0, at: LAP },
+    ui: { face: "up", closed: 1, open: 40, at: LAP },
+    phone: { face: "up", closed: 0, open: 0, at: PHONE },
+    app: { face: "up", closed: 1, open: 30, at: PHONE },
+    ...Object.fromEntries(files.map((to, i) => [`f${i}`, { face: "up" as const, closed: 2, open: 0, at: [-150 + i * 40, 116, 60] as V3, to }])),
+  },
+  closed: { yaw: 24, pitch: 18, s: 1.45, fx: 40, fy: 20, fz: 82 },
+  open: { yaw: 33, pitch: 24, s: 1.52, fx: 10, fy: 20, fz: 92 },
+  yaw: [8, 58], pitch: [6, 48],
+};
+const cam = sceneCamera(scene, 1);
+const m = cam.matrix;
+
+const W = 210 / 13;
+const keys = [0, 1, 2, 3].map((j) => Array.from({ length: 13 }, (_, i) => rr(-105 + i * W, -62 + j * 15, W - 2.5, 12.5, 2)).join("")).join("");
+// Bloques del día: fila, inicio, ancho y si es el que acaba de cambiar
+const blocks = [[0, 8, 40], [1, -34, 52], [1, 44, 30], [2, -10, 34], [3, 30, 48]];
+const check = (x: number, y: number, k = 1) => `M${x - 4 * k} ${y}l${3 * k} ${3 * k}l${5 * k} ${-6 * k}`;
+---
+<Plate {scene} {alt} {mini}>
+  <Slab {m} p="deck" d={rr(-120, -80, 240, 160, 10)} h={7}>
+    <path class="ink" d={rr(-38, 14, 76, 52, 5)} />
+  </Slab>
+  <Slab {m} p="deck" z={7} h={2} d={keys} />
+  <Slab {m} p="lid" z={-5} h={5} d={rr(-120, -156, 240, 156, 10)}><path class="soft" d={rr(-112, -148, 224, 140, 4)} /></Slab>
+  <Slab {m} p="ui" h={3} d={rr(-112, -148, 224, 140, 5)}>
+    <path class="soft" d={rr(-104, -140, 18, 124, 9)} />
+    {[0, 1, 2, 3, 4].map((i) => <circle class="dot" cx="-95" cy={-128 + i * 17} r="2.6" />)}
+    <path class="thick" d="M-74 -132h34" />
+    <path class="grid" d="M-74 -114H104M-74 -92H104M-74 -70H104M-74 -48H104M-74 -26H104M-40 -114V-26M0 -114V-26M40 -114V-26M80 -114V-26" />
+    <path class="thin" d="M-70 -103h20M-70 -81h16M-70 -59h22M-70 -37h14" />
+    {blocks.map(([r, x, w], i) => <path class={i === 2 ? "hot" : "soft"} d={rr(x, -111 + r * 22, w, 16, 8)} />)}
+    <path class="thick" style="stroke:var(--accent)" d="M20 -118V-22" />
+  </Slab>
+  <Ray {cam} from={["ui", 112, -118]} to={["f0", 0, -24]} />
+  {files.map((_, i) => (
+    <>
+      <Slab {m} p={`f${i}`} h={3} d="M-19 -50h26l12 12v38h-38z">
+        <path class="ink" d="M7 -50v12h12" />
+        <text class="big" x="-14" y="-16" style="font-size:17px">{"{ }"}</text>
+      </Slab>
+      <Ray {cam} from={[`f${i}`, 19, -24]} to={i < 2 ? [`f${i + 1}`, -19, -24] : ["app", -20, -150]} />
+    </>
+  ))}
+  <Slab {m} p="phone" z={-7} h={7} d={rr(-44, -180, 88, 180, 13)}><path class="soft" d={rr(-38, -174, 76, 168, 8)} /></Slab>
+  <Slab {m} p="app" h={3} d={rr(-38, -174, 76, 168, 8)}>
+    <path class="thick" d="M-28 -158h26" />
+    {[-22, 0, 22].map((x, i) => <circle class={i === 1 ? "hot" : "soft"} cx={x} cy="-134" r="9" />)}
+    <path class="ink" style="stroke:var(--bg);stroke-width:2.2" d={check(-0.5, -133.500)} />
+    {[0, 1, 2, 3].map((i) => <g><path class="ink" d={rr(-28, -110 + i * 21, 56, 16, 4)} /><path class="thin" d={`M-20 ${-102 + i * 21}h${[34, 22, 38, 28][i]}`} /></g>)}
+    <path class="soft" d={rr(-24, -21, 48, 10, 5)} />
+  </Slab>
+</Plate>

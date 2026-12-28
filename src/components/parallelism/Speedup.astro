@@ -1,0 +1,47 @@
+---
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+import type { Lang } from "../../i18n";
+const es = (Astro.props as { lang: Lang }).lang === "es";
+const S = [1, 2, 2.69, 3.56, 3.69, 3.71, 3.81, 3.9];
+const x = (n: number) => 50 + ((n - 1) * 560) / 7, y = (s: number) => 262 - ((s - 1) * 235) / 7;
+const amdahl = (f: number) => Array.from({ length: 8 }, (_, i) => `${x(i + 1).toFixed(1)},${y(1 / (f + (1 - f) / (i + 1))).toFixed(1)}`).join(" ");
+const tr = es
+  ? { t: "Aceleración medida y ley de Amdahl", c: "Mediana de 5 ejecuciones, reparto automático y filas sueltas. Busca una fracción secuencial que pase por todos los puntos: no existe. A partir de 4 hilos empiezan a compartir núcleo.", f: "Parte secuencial", m: "medido", i: "ideal", a: "Amdahl", h: "hilos", o: "Amdahl con 8 hilos", r: "medido", cores: "4 núcleos físicos" }
+  : { t: "Measured speedup and Amdahl's law", c: "Median of 5 runs, automatic partitioning, single rows. Look for a serial fraction that goes through every point: there is none. Past 4 threads they start sharing cores.", f: "Serial part", m: "measured", i: "ideal", a: "Amdahl", h: "threads", o: "Amdahl with 8 threads", r: "measured", cores: "4 physical cores" };
+---
+<speed-up data-o={tr.o} data-r={tr.r}>
+  <Figure title={tr.t} caption={tr.c}>
+    <div class="pan" tabindex="0"><svg viewBox="0 0 640 300" role="img" aria-label={`${tr.t}: ${S.map((s, i) => `${i + 1}: ×${s}`).join(", ")}`}>
+      {[1, 2, 4, 6, 8].map((s) => <g><path d={`M50 ${y(s)}H610`} stroke="var(--line)" /><text x="42" y={y(s) + 4} text-anchor="end">×{s}</text></g>)}
+      {S.map((_, i) => <text x={x(i + 1)} y="284" text-anchor="middle">{i + 1}</text>)}
+      <text x="610" y="299" text-anchor="end">{tr.h}</text>
+      <path d={`M${x(4)} 20V262`} stroke="var(--muted)" stroke-dasharray="3 4" /><text x={x(4) + 8} y="254">{tr.cores}</text>
+      <path d={`M${x(1)} ${y(1)}L${x(8)} ${y(8)}`} stroke="var(--muted)" stroke-width="1.5" /><text x={x(7) - 8} y={y(7) - 2} text-anchor="end">{tr.i}</text>
+      <polyline data-am points={amdahl(0.04)} fill="none" stroke="var(--accent-2)" stroke-width="2.5" /><text x="50" y="16" style="fill:var(--accent-2)">— {tr.a}</text>
+      <polyline points={S.map((s, i) => `${x(i + 1)},${y(s)}`).join(" ")} fill="none" stroke="var(--accent)" stroke-width="2.5" />
+      {S.map((s, i) => <circle cx={x(i + 1)} cy={y(s)} r="4.5" fill="var(--accent)" />)}<text x="140" y="16" style="fill:var(--accent)">● {tr.m}</text>
+    </svg></div>
+    <div slot="controls" class="controls">
+      <Slider label={tr.f} name="f" min={0} max={30} value={4} unit=" %" />
+      <output class="reading"></output>
+    </div>
+  </Figure>
+</speed-up>
+<style is:global>speed-up { display: block; } speed-up text { font: 13px var(--font-mono); fill: var(--muted); }
+  /* en el móvil el dibujo se desplaza de lado: encogido, su texto no se lee */
+  @media (max-width: 560px) { speed-up .pan { overflow-x: auto; } speed-up .pan svg { min-width: 34rem; max-width: none; } }
+</style>
+<script>
+  for (const el of document.querySelectorAll<HTMLElement>("speed-up")) {
+    const input = el.querySelector("input")!, line = el.querySelector("[data-am]")!, out = el.querySelector("output")!;
+    const at = (f: number, n: number) => 1 / (f + (1 - f) / n);
+    const draw = () => {
+      const f = input.valueAsNumber / 100;
+      line.setAttribute("points", Array.from({ length: 8 }, (_, i) => `${50 + i * 80},${262 - ((at(f, i + 1) - 1) * 235) / 7}`).join(" "));
+      out.textContent = `${el.dataset.o}: ×${at(f, 8).toFixed(2)} · ${el.dataset.r}: ×3.90`;
+    };
+    input.addEventListener("input", draw);
+    draw();
+  }
+</script>

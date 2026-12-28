@@ -1,0 +1,205 @@
+---
+title: "Paralelismo"
+description: "Un trazador de rayos en C++ repartido entre núcleos con TBB. Qué lo acelera, qué lo frena y por qué su imagen cambiaba en cada ejecución."
+date: 2025-12-18
+area: "Sistemas"
+stack: ["C++", "Intel TBB"]
+tags: ["paralelismo", "rendimiento", "trazado de rayos", "uni"]
+plate: rows
+summary: "Trazador de rayos en C++ con Intel TBB: reparto de filas entre núcleos, falso compartido y resultados reproducibles. 3,9 veces más rápido en 4 núcleos con 8 hilos."
+---
+
+import RowCost from "../../../components/parallelism/RowCost.astro";
+import Schedule from "../../../components/parallelism/Schedule.astro";
+import Speedup from "../../../components/parallelism/Speedup.astro";
+import Bars from "../../../components/lab/Bars.astro";
+
+Un trazador de rayos parece el caso ideal para repartir trabajo. Cada píxel se calcula por separado y ninguno necesita el resultado de otro. En la práctica escribí tres versiones del mismo programa: dos secuenciales, con distinta disposición de la imagen en memoria, y una paralela con Intel TBB.
+
+Poner un `parallel_for` es la parte fácil. Lo interesante es entender **por qué no va ocho veces más rápido con ocho hilos** y por qué la imagen no sale idéntica dos veces seguidas. De eso trata este artículo.
+
+Las medidas proceden de un trazador reducido con la misma estructura, escrito para poder aislar cada efecto. Está [disponible para descargar](/code/parallelism/tracer_probe.cpp). Imagen de 480 × 270, 12 muestras por píxel, hasta 8 rebotes y 104 esferas, en un Intel Core i7-11370H (4 núcleos, 8 hilos) con GCC 16.2.1 y `-O3 -march=native`.
+
+## El trabajo que hay que repartir
+
+Para cada píxel se lanzan N rayos con un pequeño desvío aleatorio. Cada rayo busca la esfera más cercana, rebota según el material y sigue hasta escapar al cielo o agotar los rebotes. El color del píxel es la media.
+
+$$
+\hat{L} = \frac{1}{N}\sum_{k=1}^{N} L_k
+\qquad
+\sigma(\hat{L}) = \frac{\sigma(L)}{\sqrt{N}}
+$$
+
+La segunda fórmula explica por qué hace falta tanta potencia. El ruido baja con la **raíz** del número de muestras. Para reducirlo a la mitad hay que lanzar cuatro veces más rayos.
+
+Buscar el impacto recorre todas las esferas, así que un rayo con R rebotes cuesta `O(R · esferas)`. Y R depende de dónde caiga. Un rayo que sale al cielo termina enseguida. Uno que entra entre dos espejos agota sus ocho rebotes.
+
+<RowCost lang="es" />
+
+La mitad superior de la imagen suma 265 ms y la inferior, 561 ms. **Las filas son independientes, pero no son iguales.** Todo lo que viene después sale de ahí.
+
+## Repartir filas
+
+La forma más simple es dar a cada hilo un bloque contiguo del mismo tamaño. El hilo que recibe el cielo termina pronto y se queda mirando. El tiempo total lo marca el más lento:
+
+$$
+T = \max_i\, t_i \;\ge\; \frac{1}{p}\sum_i t_i
+$$
+
+Prueba las dos estrategias. Con el reparto dinámico, sube las filas por trozo y mira cómo reaparece el desequilibrio.
+
+<Schedule lang="es" />
+
+### Qué hace TBB por dentro
+
+TBB no usa una cola central como la de la simulación. Un `blocked_range` se parte por la mitad de forma recursiva y cada hilo guarda sus mitades pendientes en una cola propia de dos extremos. Trabaja con las más recientes, que aún están en su caché. Cuando se queda sin nada, **roba** la más antigua de otro hilo, que suele ser la más grande. Así cada robo trae trabajo para un buen rato y hay pocos.
+
+```cpp
+tbb::parallel_for(
+    tbb::blocked_range<int>(0, height, grain),
+    [&](auto const& r) {
+        for (int j = r.begin(); j != r.end(); ++j)
+            render_row(j);
+    },
+    tbb::auto_partitioner{});
+```
+
+El tercer argumento del rango es el **tamaño de grano**. Un trozo se sigue partiendo mientras tenga más filas que ese número. El particionador decide cuándo parar antes:
+
+- `simple_partitioner` parte siempre hasta el grano.
+- `auto_partitioner` empieza con pocos trozos y parte más cuando detecta robos.
+- `static_partitioner` reparte de entrada entre los hilos y no corrige después.
+
+| Grano | `static` | `auto` | `simple` |
+| --- | --- | --- | --- |
+| 1 | 249 ms | **205 ms** | 205 ms |
+| 4 | 252 ms | 208 ms | 210 ms |
+| 16 | 234 ms | 217 ms | 225 ms |
+| 50 | 252 ms | 253 ms | 251 ms |
+| 135 | 641 ms | 553 ms | 559 ms |
+
+La fila del 50 es la más interesante: los tres particionadores empatan. Con 270 filas, las mitades son 135, 67 o 68, y 33 o 34. Ahí se detiene, porque 34 ya es menor que 50. Salen **ocho trozos para ocho hilos** y no queda nada que robar. Un grano demasiado grande convierte cualquier particionador dinámico en uno fijo. El valor adecuado depende de la imagen: con 1080 filas, ese mismo 50 deja 32 trozos.
+
+Con grano 135 solo hay dos trozos. Seis hilos no hacen nada, y el tiempo coincide con los 561 ms que costaba la mitad inferior.
+
+Aquí una fila tarda entre 1 y 5 ms. Crear una tarea cuesta muchísimo menos, así que un grano de 1 sale gratis. Con iteraciones de nanosegundos ocurriría lo contrario.
+
+## Hasta dónde se puede acelerar
+
+<Speedup lang="es" />
+
+La **ley de Amdahl** pone un techo. Si una fracción f del programa no se puede repartir, con p hilos la aceleración es
+
+$$
+S(p) = \frac{1}{f + \dfrac{1-f}{p}}
+$$
+
+Despejando f se obtiene la métrica de **Karp-Flatt**, que calcula la fracción secuencial a partir de la aceleración medida:
+
+$$
+e = \frac{1/S - 1/p}{1 - 1/p}
+$$
+
+| Hilos | Aceleración | Eficiencia | Karp-Flatt |
+| --- | --- | --- | --- |
+| 2 | 2,00 | 100 % | 0,00 |
+| 4 | 3,56 | 89 % | 0,04 |
+| 8 | 3,90 | 49 % | 0,15 |
+
+Si el límite fuera código secuencial, `e` se mantendría constante. **Crece, así que el freno es otro.** Este procesador tiene cuatro núcleos y cada uno atiende a dos hilos. A partir del quinto, los hilos comparten unidades de cálculo. El trazador las mantiene ocupadas casi todo el tiempo, de modo que un segundo hilo por núcleo aporta poco: de 4 a 8 hilos solo se gana un 9 %.
+
+También influye la frecuencia, que en un portátil baja al activar más núcleos. No la he medido por separado, así que no sé qué parte del hueco entre 3,56 y 4 le corresponde.
+
+## La imagen que nunca era la misma
+
+Para el azar, un generador compartido con un cerrojo sería correcto y muy lento. Usé un generador por hilo, cada uno con una semilla fija preparada de antemano:
+
+```cpp
+tbb::enumerable_thread_specific<std::mt19937_64> rngs([&] {
+    static std::atomic<std::size_t> next{0};
+    return std::mt19937_64{seeds[next++ % seeds.size()]};
+});
+```
+
+Es seguro y no necesita sincronización al calcular. Di por hecho que, con semillas fijas, el resultado sería reproducible. **No lo es.** Este es el resumen de los píxeles en cinco ejecuciones seguidas:
+
+| Ejecución | Generador por hilo | Generador por fila |
+| --- | --- | --- |
+| 1 | `c6de84892fae1d5a` | `f17c4ad84edd6a05` |
+| 2 | `413bba671c1514ac` | `f17c4ad84edd6a05` |
+| 3 | `1094b08ee39dba1a` | `f17c4ad84edd6a05` |
+| 4 | `c0856c4e21ff993d` | `f17c4ad84edd6a05` |
+| 5 | `08642ad118cc35db` | `f17c4ad84edd6a05` |
+
+Las semillas son fijas, pero el azar que recibe un píxel depende de **qué hilo** lo calcula y de **cuántos píxeles llevaba ya** ese hilo. El robo de tareas cambia las dos cosas en cada ejecución. No hay ninguna carrera de datos y un detector de carreras no encontraría nada. Todas las imágenes son estimaciones igual de válidas, solo que distintas.
+
+La solución es atar el azar al **trabajo** y no al trabajador:
+
+```cpp
+for (int j = r.begin(); j != r.end(); ++j) {
+    std::mt19937_64 rng{mix(j)};   // the row decides the seed
+    render_row(j, rng);
+}
+```
+
+`mix` es una función que dispersa bien los bits, para que las filas 7 y 8 no empiecen con semillas parecidas. Inicializar un `mt19937_64` rellena unos 2,5 KB de estado. Hacerlo una vez por fila no se nota. Hacerlo por píxel empezaría a pesar, y ahí conviene un generador basado en contador, como Philox, que calcula el número k directamente a partir de `(semilla, k)`.
+
+Poder repetir una imagen exacta permite comparar dos versiones del programa byte a byte. Sin eso, un error pequeño se confunde con el ruido.
+
+## Lo que comparten los hilos sin querer
+
+Supongamos que cada hilo cuenta sus rayos. Un único contador atómico es correcto. Un array con un contador por hilo parece mejor, porque nadie toca el de otro.
+
+<Bars title="Ocho hilos, cuatro millones de sumas cada uno" caption="Mediana de 5 ejecuciones. Las tres versiones usan operaciones atómicas relajadas y dan el resultado correcto."
+  rows={[
+    { label: "Un contador para todos", value: 652, text: "652 ms" },
+    { label: "Un contador por hilo, en posiciones contiguas", value: 390, text: "390 ms", hot: true },
+    { label: "Un contador por hilo, cada uno en su línea de caché", value: 38, text: "38 ms" },
+  ]} />
+
+La barra del medio es el **falso compartido**. Los núcleos no se pasan variables sino líneas de caché, de 64 bytes en este procesador. Los ocho contadores caben en una. Para escribir, un núcleo necesita esa línea en exclusiva e invalida la copia de los demás. Los hilos no comparten datos, pero sí se pelean por el mismo bloque de memoria.
+
+```cpp
+struct alignas(64) Counter { std::atomic<long> value{0}; };
+```
+
+Una palabra en la declaración y va diez veces más rápido. En el trazador, cada hilo escribe filas enteras de la imagen, de más de 11 KB. Solo pueden coincidir en la línea de la frontera entre dos trozos, y por eso el búfer no necesita ninguna protección especial.
+
+## AoS o SoA
+
+Las dos versiones secuenciales se diferenciaban en cómo guardaban la imagen. **AoS** (*array of structures*) coloca juntos el rojo, el verde y el azul de cada píxel. **SoA** (*structure of arrays*) usa un array por canal.
+
+Medí dos recorridos sobre una imagen de 3840 × 2160 en `float`, en un hilo:
+
+| Operación | AoS | SoA |
+| --- | --- | --- |
+| Luminancia, usa los tres canales | 7,0 ms | 5,8 ms |
+| Un solo canal | 6,2 ms | 3,6 ms |
+
+Si se usan los tres canales, hay que traer los mismos bytes de memoria en ambos casos. SoA gana algo porque las instrucciones vectoriales cargan ocho rojos seguidos sin tener que separarlos. Con un solo canal, AoS trae de memoria dos tercios de datos que no va a usar.
+
+**En el trazador esto casi no importa.** Calcular una imagen de 480 × 270 cuesta 800 ms en un hilo y guardarla es escribir 3 MB una sola vez. La disposición que sí podría acelerarlo es la de las *esferas*, que se recorren enteras en cada rebote. Antes de cambiar una estructura de datos conviene medir dónde se va el tiempo.
+
+## Qué haría ahora
+
+1. **Una jerarquía de volúmenes (BVH).** Agrupar las esferas en un árbol de cajas baja el coste por rayo de lineal a aproximadamente logarítmico. Con 104 esferas ayudaría. Con cien mil, ningún número de núcleos compensaría no tenerla.
+2. **Esferas en SoA** y probar varias a la vez con instrucciones vectoriales.
+3. **Repartir por bloques cuadrados** en lugar de filas, para que los rayos de un trozo recorran zonas parecidas del árbol.
+
+El orden no es casual. Primero el algoritmo, después los datos y al final los hilos. Repartir entre cuatro núcleos un trabajo que se podía evitar es una forma cara de ir rápido.
+
+## Para reproducirlo
+
+```bash
+g++ -O3 -march=native -std=c++20 tracer_probe.cpp -ltbb -o tracer_probe
+./tracer_probe scaling      # threads
+./tracer_probe grain        # partitioners and grain size
+./tracer_probe determinism  # image digests
+./tracer_probe sharing      # false sharing
+./tracer_probe layout       # AoS and SoA
+```
+
+Los tiempos cambiarán con el procesador. Son medianas en un portátil enchufado, sin fijar la frecuencia, así que las diferencias de pocos milisegundos no significan nada.
+
+- [oneTBB · Documentación](https://uxlfoundation.github.io/oneTBB/)
+- [Ray Tracing in One Weekend](https://raytracing.github.io/books/RayTracingInOneWeekend.html)

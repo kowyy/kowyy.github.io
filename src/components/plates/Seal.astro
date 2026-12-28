@@ -1,0 +1,54 @@
+---
+// Sistema de cifrado: una calificación y lo que la protege.
+import Plate from "./Plate.astro";
+import Slab from "../iso/Slab.astro";
+import { rr, sceneCamera, type Scene } from "../../lib/iso";
+import type { Lang } from "../../i18n";
+interface Props { lang: Lang; mini?: boolean }
+const { lang, mini } = Astro.props;
+const tr = {
+  es: { alt: "Una calificación separada en cuatro hojas: la nota, su cifrado, la firma y la cadena de certificados", names: ["Nota", "Cifrado", "Firma", "Certificado"], user: "usuario", grade: "8,5" },
+  en: { alt: "A grade pulled apart into four sheets: the grade, its encryption, the signature and the certificate chain", names: ["Grade", "Encryption", "Signature", "Certificate"], user: "user", grade: "8.5" },
+}[lang];
+const ids = ["note", "cipher", "sign", "cert"];
+const scene: Scene = {
+  w: 800, h: 560,
+  planes: Object.fromEntries(ids.map((id, i) => [id, { face: "up" as const, closed: i * 5, open: i * 118 }])),
+  closed: { yaw: -24, pitch: 12, s: 1.7, fx: 0, fy: -8, fz: 92 },
+  open: { yaw: -46, pitch: 17, s: 1.56, fx: 0, fy: -177, fz: 82 },
+  yaw: [-68, -14], pitch: [4, 40],
+};
+const cam = sceneCamera(scene, 1);
+const m = cam.matrix;
+const sheet = rr(-75, -190, 150, 190, 6);
+// Relleno hexadecimal fijo (generador congruencial): solo representa texto cifrado
+let seed = 7;
+const byte = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) >> 16 & 255).toString(16).padStart(2, "0");
+const hex = Array.from({ length: 10 }, () => Array.from({ length: 5 }, byte).join(" "));
+---
+<Plate {scene} alt={tr.alt} {mini} short labels={ids.map((p, i) => ({ p, u: -75, v: 0, name: tr.names[i] }))}>
+  <Slab {m} p="note" d={sheet} h={4}>
+    <path class="thick" d="M-59 -170h62" />
+    <path class="thin" d="M-59 -152h96M-59 -140h78" />
+    <circle class="soft" cx="0" cy="-86" r="37" />
+    <text x="0" y="-74" text-anchor="middle" style="font:600 34px var(--font-text);fill:var(--text)">{tr.grade}</text>
+    <path class="thin" d="M-59 -32h84M-59 -20h56" />
+  </Slab>
+  <Slab {m} p="cipher" d={sheet} h={4} tone="tint">
+    {hex.map((h, i) => <text class="big" x="-61" y={-168 + i * 17} style="font-size:14px;fill:var(--l)">{h}</text>)}
+  </Slab>
+  <Slab {m} p="sign" d={sheet} h={4}>
+    <path class="thin" d="M-59 -170h118M-59 -156h118M-59 -142h70" />
+    <path class="thick" style="stroke:var(--accent);stroke-width:3" d="M-54 -78C-40 -122 -24 -120 -32 -88S-36 -52 -14 -84S6 -98 4 -78S20 -64 30 -86S46 -80 56 -84" />
+    <path class="ink" d="M-59 -52H59" />
+    <path class="ink" style="stroke-width:2" d="M-34 -26a10 10 0 1 0 -20 0a10 10 0 1 0 20 0H2v9M-10 -26v7" />
+  </Slab>
+  <Slab {m} p="cert" d={sheet} h={4}>
+    <path class="ink" d={rr(-67, -182, 134, 174, 3)} />
+    <path class="trace" style="stroke-width:2;stroke:var(--l)" d="M0 -148V-40" />
+    {["Root CA", "Sub CA", tr.user].map((n, i) => (
+      <g><path class={i === 2 ? "hot" : "soft"} d={rr(-44, -168 + i * 48, 88, 28, 5)} /><text class="big" x="0" y={-149 + i * 48} text-anchor="middle" style={i === 2 ? "fill:var(--bg)" : ""}>{n}</text></g>
+    ))}
+    <path class="thin" d="M-40 -26h80" />
+  </Slab>
+</Plate>

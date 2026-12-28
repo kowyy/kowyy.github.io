@@ -1,0 +1,62 @@
+---
+// Registro encadenado con HMAC-SHA256, calculado en el navegador (WebCrypto).
+import Figure from "../lab/Figure.astro";
+import type { Lang } from "../../i18n";
+const es = (Astro.props as { lang: Lang }).lang === "es";
+const tr = es
+  ? { t: "Un registro que se delata", c: "Las etiquetas son HMAC-SHA256 de verdad, recortadas a 8 cifras. El verificador conoce la clave y guarda aparte el número de entradas y la última etiqueta.", ev: ["login prof", "nota #1", "corrige #1", "logout prof"], edit: "nota #2", b: ["Original", "Editar la 2", "Intercambiar 2 y 3", "Borrar el final", "Editar y recalcular sin la clave"], ok: "Intacto", bad: "No coincide la entrada", cut: "Faltan entradas al final" }
+  : { t: "A log that gives itself away", c: "The tags are real HMAC-SHA256, cut to 8 digits. The verifier knows the key and keeps the number of entries and the last tag somewhere else.", ev: ["login prof", "grade #1", "correct #1", "logout prof"], edit: "grade #2", b: ["Original", "Edit entry 2", "Swap 2 and 3", "Delete the end", "Edit and recompute without the key"], ok: "Intact", bad: "Mismatch at entry", cut: "Entries missing at the end" };
+---
+<audit-chain data-tr={JSON.stringify(tr)}>
+  <Figure title={tr.t} caption={tr.c}>
+    <ol class="log">{tr.ev.map((e) => <li><span>{e}</span><code>········</code></li>)}</ol>
+    <div slot="controls" class="controls">
+      <div class="choices">{tr.b.map((b, i) => <button type="button" data-do={i} aria-pressed={String(i === 0)}>{b}</button>)}</div>
+      <output class="reading" aria-live="polite"></output>
+    </div>
+  </Figure>
+</audit-chain>
+<style is:global>
+  audit-chain { display: block; }
+  .prose audit-chain .log { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+  .prose audit-chain .log li { position: relative; margin: 0; display: flex; justify-content: space-between; gap: 1rem; padding: .5rem .8rem; background: var(--paper); border: 1px solid var(--accent-2); font: .88rem var(--font-mono); }
+  audit-chain .log li + li::before { content: ""; position: absolute; right: 2.6rem; top: -.95rem; height: .9rem; border-left: 2px solid var(--accent-2); }
+  .prose audit-chain .log li.bad { border-color: var(--accent-3); }
+  .prose audit-chain .log li.bad code { color: var(--accent-3); }
+</style>
+<script>
+  type Row = { e: string; t: string };
+  const enc = new TextEncoder();
+  const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const keyOf = (s: string) => crypto.subtle.importKey("raw", enc.encode(s), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const tag = async (k: CryptoKey, i: number, prev: string, e: string) => hex(await crypto.subtle.sign("HMAC", k, enc.encode(`${i}|${prev}|${e}`)));
+  async function chain(k: CryptoKey, events: string[]) {
+    const out: Row[] = [];
+    for (const [i, e] of events.entries()) out.push({ e, t: await tag(k, i, out[i - 1]?.t ?? "", e) });
+    return out;
+  }
+  for (const el of document.querySelectorAll<HTMLElement>("audit-chain")) {
+    const tr = JSON.parse(el.dataset.tr!), list = el.querySelector("ol")!, out = el.querySelector("output")!;
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>("[data-do]")];
+    const show = async (act: number) => {
+      const key = await keyOf("verifier key"), good = await chain(key, tr.ev), end = good.at(-1)!.t;
+      const edited = tr.ev.map((e: string, i: number) => (i === 1 ? tr.edit : e));
+      const rows = act === 1 ? good.map((r, i) => ({ ...r, e: edited[i] })) : act === 2 ? [good[0], good[2], good[1], good[3]] : act === 3 ? good.slice(0, 3) : act === 4 ? await chain(await keyOf("guess"), edited) : good;
+      let prev = "", bad = -1;
+      for (const [i, r] of rows.entries()) {
+        prev = await tag(key, i, prev, r.e);
+        if (prev !== r.t) { bad = i; break; }
+      }
+      list.replaceChildren(...rows.map((r, i) => {
+        const li = document.createElement("li");
+        li.className = bad >= 0 && i >= bad ? "bad" : "";
+        li.append(Object.assign(document.createElement("span"), { textContent: r.e }), Object.assign(document.createElement("code"), { textContent: r.t.slice(0, 8) }));
+        return li;
+      }));
+      out.textContent = bad >= 0 ? `✗ ${tr.bad} ${bad + 1}` : rows.at(-1)!.t !== end ? `✗ ${tr.cut}` : `✓ ${tr.ok}`;
+      buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === act)));
+    };
+    buttons.forEach((b, i) => (b.onclick = () => show(i)));
+    show(0);
+  }
+</script>

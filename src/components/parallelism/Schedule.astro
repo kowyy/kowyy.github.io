@@ -1,0 +1,60 @@
+---
+// Reparte las filas medidas entre trabajadores. Estático: un bloque contiguo por trabajador.
+// Dinámico: el primero que queda libre toma el siguiente trozo (modelo de cola, sin costes).
+import Figure from "../lab/Figure.astro";
+import Slider from "../lab/Slider.astro";
+import { rowMs } from "./rows";
+import type { Lang } from "../../i18n";
+const es = (Astro.props as { lang: Lang }).lang === "es";
+const tr = es
+  ? { t: "¿Quién calcula cada fila?", c: "Simulación con los costes medidos. Cada bloque es un trozo de filas y el color indica su coste por fila. La línea marca el reparto perfecto. No incluye el coste de crear tareas ni el efecto de compartir núcleo.", s: "Reparto fijo", d: "Reparto dinámico", g: "Filas por trozo", w: "Trabajadores", o: ["Termina en", "reparto perfecto", "tiempo ocupado"] }
+  : { t: "Who computes each row?", c: "Simulation using the measured costs. Each block is a chunk of rows and its colour shows the cost per row. The line marks a perfect split. It leaves out the cost of creating tasks and the effect of sharing a core.", s: "Fixed split", d: "Dynamic split", g: "Rows per chunk", w: "Workers", o: ["Finishes at", "perfect split", "busy time"] };
+---
+<row-schedule data-rows={rowMs.join()} data-out={tr.o.join("|")}>
+  <Figure title={tr.t} caption={tr.c}>
+    <div class="pan" tabindex="0"><svg viewBox="0 0 640 250" role="img" aria-label={tr.t}><g data-plot></g></svg></div>
+    <div slot="controls" class="controls">
+      <div class="choices"><button type="button" data-mode="static" aria-pressed="true">{tr.s}</button><button type="button" data-mode="dynamic" aria-pressed="false">{tr.d}</button></div>
+      <Slider label={tr.w} name="w" min={2} max={8} value={8} />
+      <Slider label={tr.g} name="g" min={1} max={135} value={1} />
+      <output class="reading" aria-live="polite"></output>
+    </div>
+  </Figure>
+</row-schedule>
+<style is:global>
+  row-schedule { display: block; }
+  row-schedule text { font: 13px var(--font-mono); fill: var(--muted); }
+  /* en el móvil el dibujo se desplaza de lado: encogido, su texto no se lee */
+  @media (max-width: 560px) { row-schedule .pan { overflow-x: auto; } row-schedule .pan svg { min-width: 34rem; max-width: none; } }
+</style>
+<script>
+  for (const el of document.querySelectorAll<HTMLElement>("row-schedule")) {
+    const cost = el.dataset.rows!.split(",").map(Number), total = cost.reduce((a, b) => a + b), max = Math.max(...cost);
+    const [ends, ideal, busy] = el.dataset.out!.split("|");
+    const plot = el.querySelector("[data-plot]")!, out = el.querySelector("output")!;
+    const w = el.querySelector<HTMLInputElement>("[name=w]")!, g = el.querySelector<HTMLInputElement>("[name=g]")!;
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+    let mode = "static";
+    const draw = () => {
+      const n = w.valueAsNumber, size = g.valueAsNumber, end = Array(n).fill(0) as number[];
+      const jobs: { who: number; at: number; ms: number; rows: number }[] = [];
+      const give = (who: number, a: number, b: number) => {
+        const ms = cost.slice(a, b).reduce((x, y) => x + y, 0);
+        jobs.push({ who, at: end[who], ms, rows: b - a });
+        end[who] += ms;
+      };
+      if (mode === "static") for (let i = 0; i < n; i++) give(i, Math.floor((i * 270) / n), Math.floor(((i + 1) * 270) / n));
+      else for (let a = 0; a < 270; a += size) give(end.indexOf(Math.min(...end)), a, Math.min(270, a + size));
+      const last = Math.max(...end), best = total / n, scale = 590 / Math.max(last, best), h = 224 / n;
+      plot.innerHTML = end.map((_, i) => `<text x="0" y="${(i + 0.5) * h + 4}">${i + 1}</text>`).join("") +
+        jobs.map((j) => `<rect x="${(24 + j.at * scale).toFixed(1)}" y="${(j.who * h + 2).toFixed(1)}" width="${Math.max(0.4, j.ms * scale - 0.7).toFixed(1)}" height="${(h - 5).toFixed(1)}" fill="color-mix(in srgb, var(--accent) ${Math.round((100 * j.ms) / j.rows / max)}%, var(--accent-2))"/>`).join("") +
+        `<path d="M${24 + best * scale} 0V228" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="24" y="246">0</text><text x="${24 + last * scale}" y="246" text-anchor="end">${last.toFixed(0)} ms</text>`;
+      out.textContent = `${ends} ${last.toFixed(0)} ms · ${ideal} ${best.toFixed(0)} ms · ${busy} ${((100 * best) / last).toFixed(0)} %`;
+      g.disabled = mode === "static";
+    };
+    buttons.forEach((b) => (b.onclick = () => { mode = b.dataset.mode!; buttons.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
+    w.addEventListener("input", draw);
+    g.addEventListener("input", draw);
+    draw();
+  }
+</script>

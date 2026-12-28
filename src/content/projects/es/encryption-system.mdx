@@ -1,0 +1,230 @@
+---
+title: "Sistema de cifrado"
+description: "Un sistema en Python para cifrar y firmar calificaciones, y lo que pasó cuando me puse en el lugar de quien quiere falsificarlas."
+date: 2025-12-15
+area: "Seguridad"
+stack: ["Python", "Cryptography"]
+tags: ["criptografía", "firma digital", "uni"]
+repo: "https://github.com/kowyy/cripto_practica_25_26"
+plate: seal
+summary: "Calificaciones cifradas con AES y RSA, firmadas y con autoridad de certificación propia. Después lo ataqué y encontré los fallos de diseño que la criptografía no evitaba."
+---
+
+import Attacks from "../../../components/crypto/Attacks.astro";
+import AuditChain from "../../../components/crypto/AuditChain.astro";
+import Bars from "../../../components/lab/Bars.astro";
+import Flow from "../../../components/lab/Flow.astro";
+
+El sistema guarda calificaciones. Un profesor las pone, el alumno las lee y nadie más debería poder verlas ni cambiarlas. Usa AES-256-GCM, RSA-OAEP, RSA-PSS y certificados X.509. Todas son buenas elecciones y están bien llamadas.
+
+**Aun así, un alumno puede ponerse un 10 y el sistema lo da por válido.**
+
+Ninguno de esos algoritmos falla. Los problemas están en qué se firma, en quién se confía y en qué se comprueba. Este artículo explica primero cómo funciona cada pieza y después cómo la rodeé. Todos los ataques se ejecutaron contra una copia del [código publicado](https://github.com/kowyy/cripto_practica_25_26) y se pueden [repetir con un programa](/code/encryption/audit_probe.py).
+
+## Contra quién nos defendemos
+
+Sin definir al atacante, «seguro» no significa nada. Este es el que voy a suponer:
+
+- **Puede leer y modificar los archivos** `grades_db.json`, `users_db.json` y el registro de auditoría. Es alguien con una copia de seguridad, acceso al servidor o permisos mal puestos.
+- **Puede tener una cuenta de alumno** con su clave y su certificado legítimos.
+- **No conoce** las claves privadas ni las contraseñas de los demás.
+
+Si el atacante no pudiera tocar los archivos, no haría falta cifrarlos. Protegerse de él es la razón de ser del proyecto.
+
+## Cómo se guarda una nota
+
+<Flow title="De la nota al archivo" caption="El camino de una calificación al guardarla. Para leerla se recorre al revés." steps={[
+  {label:"Firmar", detail:"El profesor firma con RSA-PSS el texto «Asignatura: … | Calificación: …» seguido de la fecha."},
+  {label:"Cifrar", detail:"Se genera una clave AES de 256 bits para esta nota y se cifra el texto con AES-GCM."},
+  {label:"Envolver", detail:"Esa clave se cifra dos veces con RSA-OAEP: una para el alumno y otra para el profesor."},
+  {label:"Guardar", detail:"Se escriben el texto cifrado, las dos claves envueltas, el nonce, la firma, el firmante y la fecha."}
+]} />
+
+### Por qué dos cifrados
+
+RSA de 2048 bits con OAEP y SHA-256 solo puede cifrar 190 bytes de una vez. AES no tiene ese límite y es muchísimo más rápido, pero exige compartir una clave. El **cifrado híbrido** usa RSA para entregar la clave y AES para los datos. El contenido se cifra una vez, y añadir un lector solo cuesta otros 256 bytes.
+
+En este caso la nota ocupa 45 bytes y la entrada completa, 841. Las dos claves envueltas y la firma, de 256 bytes cada una, suman el 91 %. Con curvas elípticas (X25519 y Ed25519), una firma ocuparía 64.
+
+### Lo que GCM promete, y con qué condición
+
+AES-GCM combina dos cosas. El **modo contador** convierte AES en un generador de bytes que se suman a los datos con XOR:
+
+$$
+C_i = P_i \oplus E_K(\text{nonce} \,\|\, i)
+$$
+
+Eso oculta el contenido pero no lo protege: invertir un bit de C invierte el mismo bit de P. Por eso GCM calcula también una **etiqueta** de 16 bytes sobre todo el texto cifrado. Al cambiar un solo bit, el descifrado se niega a devolver nada.
+
+La condición es no repetir nunca el nonce con la misma clave. Si se repite, la parte de AES se cancela:
+
+$$
+C \oplus C' = P \oplus P'
+$$
+
+El atacante obtiene el XOR de los dos textos sin conocer la clave y además puede llegar a falsificar etiquetas. Mi diseño lo evita con una **clave nueva para cada nota**. Aunque el nonce coincidiera, la clave sería otra.
+
+## Cómo falsear una nota
+
+Elige un ataque y mira qué campos cambia y qué responde el sistema.
+
+<Attacks lang="es" />
+
+Modificar el texto cifrado, que es lo que uno prueba primero, no funciona. GCM hace su trabajo. Los otros tres sí funcionan, y ninguno rompe la criptografía.
+
+### 1. La nota no dice de quién es
+
+El profesor firma esto:
+
+```python
+grade_data_str = f"Asignatura: {subject} | Calificación: {grade}"
+```
+
+Falta el alumno. La firma demuestra que el profesor puso un 9,5 en Criptografía, **pero no a quién**. Si Ana le pasa su nota descifrada a Bruno, él la cifra con su propia clave pública, copia la firma y la fecha, y la coloca en su expediente. El resultado es «VÁLIDA».
+
+Es un problema conocido al firmar primero y cifrar después: quien recibe el mensaje puede reenviarlo a otro como si el autor se lo hubiera escrito a él. La firma protege el texto. El contexto que le da sentido se quedó fuera.
+
+### 2. Cualquiera puede ser el profesor
+
+Al verificar, el programa lee el nombre del firmante **del mismo archivo** que controla el atacante, busca su certificado y comprueba la firma:
+
+```python
+signer_cert = user_manager.get_user_certificate(signer)
+signer_pub = crypto_manager.get_public_key_from_cert(signer_cert)
+```
+
+Bruno firma «Calificación: 10» con su clave y escribe su nombre como firmante. La firma es matemáticamente correcta. La pregunta que nadie hizo es si **esa persona podía firmar notas**. El certificado sabe la respuesta, porque lleva el rol dentro, pero no se consulta.
+
+El rol de la sesión tiene el mismo problema. Se lee de `users_db.json`:
+
+```text
+session.role = 'profesor'      certificate says 'Rol: alumno'
+```
+
+Basta con editar una palabra del JSON para entrar como profesor. Había un documento firmado por una autoridad y se confiaba en una nota a lápiz que estaba al lado.
+
+### 3. Una fecha no impide repetir
+
+El profesor corrige un 9,5 y pone un 4. El atacante restaura la entrada anterior. Tiene firma auténtica y fecha auténtica, así que se acepta.
+
+Creía que firmar la fecha evitaba las repeticiones. Lo que evita es **cambiar** la fecha. Para detectar una nota antigua hay que saber que existe otra más nueva, y eso no lo puede decir la propia nota.
+
+## La corrección
+
+Los tres se arreglan firmando el significado completo y comprobando la autoridad de quien firma:
+
+```python
+def statement(student, subject, grade, version, signer):
+    return json.dumps({"type": "grade/v1", "student": student, "subject": subject,
+                       "grade": grade, "version": version, "signer": signer},
+                      sort_keys=True, separators=(",", ":")).encode()
+```
+
+Usar JSON con un orden fijo tiene su motivo. Si se concatenan campos sin más, `"12" + "3"` y `"1" + "23"` producen los mismos bytes y la misma firma vale para los dos. El campo `type` evita que una firma hecha para una nota sirva en otro tipo de documento.
+
+Al verificar, el orden importa. Nada del mensaje se interpreta hasta saber que es auténtico:
+
+1. ¿El certificado encadena hasta la raíz, está vigente y no está revocado?
+2. ¿Ese certificado dice que es profesor?
+3. ¿La firma es correcta con su clave?
+4. ¿El alumno del mensaje es el de este expediente?
+5. ¿Es la última versión?
+
+La prueba acepta la nota legítima y rechaza las cuatro manipulaciones, incluida la de cambiar el texto, cada una por su motivo.
+
+**La última pregunta tiene un límite.** El número de la última versión debe guardarse en un sitio que el atacante no controle. Si puede restaurar toda la base de datos a la de ayer, el contador vuelve atrás con ella. No hay criptografía que lo arregle desde dentro del mismo archivo. Hace falta un testigo externo.
+
+## La contraseña tiene dos puertas
+
+La clave privada de cada usuario se guarda cifrada con su contraseña. Pero al lado hay otra cosa, que se usa para comprobar el inicio de sesión:
+
+```python
+digest = hashes.Hash(hashes.SHA256())
+digest.update(salt)
+digest.update(password.encode())
+```
+
+La sal evita que dos contraseñas iguales tengan el mismo hash e inutiliza las tablas precalculadas. No hace nada contra probar candidatas una a una, y SHA-256 está pensado para ser **rápido**.
+
+<Bars log title="Contraseñas probadas por segundo" caption="Escala logarítmica. Un solo núcleo de un Intel Core i7-11370H desde Python. Una tarjeta gráfica va muchísimo más rápido, sobre todo en la primera."
+  rows={[
+    { label: "SHA-256 con sal, lo que se guardaba", value: 1916827, text: "1 900 000", hot: true },
+    { label: "Descifrar la clave privada", value: 3639, text: "3 600" },
+    { label: "PBKDF2 con 600 000 iteraciones", value: 11.7, text: "12" },
+    { label: "scrypt, n = 2¹⁷, r = 8", value: 3.8, text: "4" },
+  ]} />
+
+Una contraseña de ocho cifras tiene cien millones de posibilidades. Contra la clave cifrada, este núcleo tardaría algo más de siete horas. Contra el hash, **52 segundos**. Con scrypt serían unos diez meses.
+
+El atacante elige siempre la puerta más débil. Encuentra la contraseña con el hash rápido y después abre la clave privada a la primera. La solución es **quitar el hash**: si la clave privada se descifra, la contraseña era correcta. Una sola puerta, con una función lenta. scrypt y Argon2 exigen además mucha memoria por intento, lo que resta ventaja a las tarjetas gráficas.
+
+Al revisarlo encontré dos cosas más. La función que valida la fortaleza de la contraseña tenía todas sus reglas comentadas y devolvía siempre `True`. Y las claves de las autoridades se guardaban en el formato PEM antiguo de OpenSSL, cuya derivación es una sola pasada de MD5. Precisamente las claves más valiosas eran las peor protegidas.
+
+## La cadena de certificados
+
+Una clave pública suelta no dice de quién es. Un certificado X.509 la une a un nombre y lo firma una autoridad. Aquí hay dos niveles:
+
+- La **raíz** se firma a sí misma y dura 10 años. Solo firma a la intermedia, así que su clave puede vivir desconectada.
+- La **intermedia** dura 5 años y emite los certificados de usuario. Lleva `path_length=0`: no puede crear otras autoridades por debajo.
+
+Si se filtra la clave intermedia, se revoca y se crea otra sin tocar la raíz, que es lo único en lo que todos confían de entrada.
+
+El programa valida la cadena a mano. Comprueba las firmas, las fechas y la revocación, pero no mira `BasicConstraints` ni que el emisor de un certificado sea el sujeto del siguiente. Con una jerarquía fija no se nota. En una general, **un certificado de usuario podría hacer de autoridad** y emitir otros. Es un fallo que han tenido navegadores reales. Para esto conviene usar un validador completo, como el módulo `x509.verification` de la propia biblioteca.
+
+La lista de revocados tiene el mismo defecto que las notas: es un JSON sin firmar. Quien pueda editarlo puede borrar su propia revocación. En X.509 las CRL van firmadas y con fecha de caducidad.
+
+## El registro que perdonaba
+
+El registro de auditoría guardaba al lado el SHA-256 del archivo completo. Antes de escribir se comparaba y, si no coincidía, mostraba una alerta. Edité una línea para ver qué ocurría:
+
+```text
+verify = False      # alert
+log_event(...)      # any other event
+verify = True       # as if nothing had happened
+```
+
+`log_event` llamaba a la verificación, **ignoraba el resultado**, añadía su línea y calculaba el hash del archivo ya manipulado. El propio sistema borraba la prueba. Y aunque se detuviera, un hash sin clave lo puede recalcular cualquiera.
+
+Peor todavía: el registro anotaba el detalle de cada operación.
+
+```text
+Target: ana | Criptografia: 9.5 | Status: SUCCESS
+```
+
+Todas las notas que tanto me esforcé en cifrar **estaban en texto claro en el archivo de al lado**.
+
+La alternativa es encadenar las entradas con una clave secreta. Cada etiqueta depende de la anterior:
+
+$$
+t_i = \mathrm{HMAC}_K(i \,\|\, t_{i-1} \,\|\, \text{evento}_i)
+$$
+
+<AuditChain lang="es" />
+
+Editar, insertar o cambiar el orden rompe la cadena desde ese punto. **Borrar el final no la rompe**, porque lo que queda sigue siendo una cadena correcta. Solo se detecta si el número de entradas y la última etiqueta se guardan en otra máquina. Y si el atacante consigue la clave, puede reescribirlo todo. Por eso los sistemas serios envían el registro fuera según se produce.
+
+## Lo que me llevo
+
+Al terminar la práctica, la lista de algoritmos me parecía la parte importante. Ahora creo que las preguntas útiles son otras:
+
+- ¿Qué afirma exactamente esta firma, leída sin contexto?
+- ¿De dónde sale cada dato con el que decido, y quién puede cambiarlo?
+- Cuando una comprobación falla, ¿qué hace el programa después?
+- ¿Hay otra copia del secreto, peor protegida?
+
+La demostración cubre los ataques descritos. No es una auditoría completa, y no usaría este sistema con notas reales.
+
+## Para repetir los ataques
+
+```bash
+git clone https://github.com/kowyy/cripto_practica_25_26
+pip install cryptography
+python audit_probe.py cripto_practica_25_26
+```
+
+El programa trabaja en una carpeta temporal con usuarios inventados.
+
+- [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), AES-GCM y los requisitos del nonce
+- [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017), RSA-OAEP y RSA-PSS
+- [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280), certificados y validación de cadenas
+- [OWASP · Almacenamiento de contraseñas](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)

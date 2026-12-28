@@ -1,0 +1,49 @@
+/* Dibujo técnico: portátil de la portada y láminas de los apuntes */
+.iso {
+  --l: var(--accent-2);
+  --face: color-mix(in srgb, var(--l) 4%, var(--bg));
+  --tint: color-mix(in srgb, var(--l) 10%, var(--bg));
+  --soft: color-mix(in srgb, var(--l) 24%, var(--bg));
+  --edge: color-mix(in srgb, var(--l) 46%, var(--bg));
+  display: block;
+  width: 100%;
+  overflow: visible;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.iso.dragging { cursor: grabbing; }
+.iso :is(path, circle) { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.iso .edge { fill: none; stroke: var(--l); stroke-width: 2.6; }
+.iso .side { fill: var(--edge); }
+.iso .top { fill: var(--face); stroke: var(--l); stroke-width: 1.3; }
+.iso .top.tint { fill: var(--tint); }
+.iso .soft, .iso .top.soft { fill: var(--soft); stroke: var(--l); stroke-width: 1; }
+.iso .ink { fill: none; stroke: var(--l); stroke-width: 1; }
+.iso .thin { fill: none; stroke: var(--edge); stroke-width: 2.5; }
+.iso .thick { fill: none; stroke: var(--l); stroke-width: 2.5; }
+.iso .grid { fill: none; stroke: var(--soft); stroke-width: 1; }
+.iso .dot { fill: var(--l); }
+.iso .trace { fill: none; stroke: var(--edge); stroke-width: 1.2; }
+.iso .border { fill: none; stroke: var(--l); stroke-width: 1.3; stroke-dasharray: 5 5; }
+.iso .t { font: 9.5px var(--font-mono); fill: var(--text); }
+.iso .pulse { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 95; animation: pulse 3.2s linear infinite; }
+.iso .pulse.down { stroke-dasharray: 14 86; animation-duration: 2.4s; animation-delay: calc(var(--i) * -0.7s); }
+@keyframes pulse { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.iso .tag { color: var(--text); text-decoration: none; cursor: pointer; }
+.iso .labels text { font: 16px var(--font-text); fill: currentColor; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; }
+.iso .labels circle { fill: var(--accent); }
+.iso .labels .lead { fill: none; stroke: var(--muted); stroke-width: 1; }
+.iso .tag:hover text { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 860px) { .iso .labels text { font-size: 23px; } }
+@media (prefers-reduced-motion: reduce) {
+  .iso * { animation: none !important; }
+  .iso .pulse { display: none; }
+}
+.iso .top.clear { fill-opacity: 0.6; }
+.iso .ray { stroke-width: 2; stroke-dasharray: 7 5; animation: ray 0.9s linear infinite; }
+@keyframes ray { to { stroke-dashoffset: -12; } }
+.iso .big { font: 15px var(--font-mono); fill: var(--text); }
+.iso .hot { fill: var(--accent); stroke: var(--l); stroke-width: 1; }
+.iso .top.screen { fill: #100e17; }

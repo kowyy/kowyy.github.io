@@ -1,0 +1,53 @@
+---
+// Llamadas al sistema: los dos programas solo llegan al kernel cruzando la frontera.
+import Plate from "./Plate.astro";
+import Slab from "../iso/Slab.astro";
+import Ray from "./Ray.astro";
+import { rr, sceneCamera, type Scene } from "../../lib/iso";
+import type { Lang } from "../../i18n";
+interface Props { lang: Lang; mini?: boolean }
+const { lang, mini } = Astro.props;
+const tr = {
+  es: { alt: "Los programas mycalc y mydu cruzan la frontera del kernel con write, read y lstat", k: ["terminal", "archivos", "directorios"] },
+  en: { alt: "The mycalc and mydu programs cross the kernel boundary with write, read and lstat", k: ["terminal", "files", "directories"] },
+}[lang];
+const scene: Scene = {
+  w: 800, h: 560,
+  planes: {
+    kernel: { face: "flat", closed: 0, open: 0 },
+    gate: { face: "flat", closed: 17, open: 92 },
+    user: { face: "flat", closed: 21, open: 184 },
+  },
+  closed: { yaw: 40, pitch: 34, s: 1.5, fx: 0, fy: 0, fz: 18 },
+  open: { yaw: 33, pitch: 33, s: 1.5, fx: 0, fy: 0, fz: 98 },
+  yaw: [10, 60], pitch: [14, 58],
+};
+const cam = sceneCamera(scene, 1);
+const m = cam.matrix;
+const plate = rr(-165, -80, 330, 160, 8);
+const U = [-112, -14, 104];
+const calls = ["write()", "read()", "lstat()"];
+const kw = [88, 88, 112];
+---
+<Plate {scene} alt={tr.alt} {mini}>
+  <Slab {m} p="kernel" d={plate} h={5} tone="soft" />
+  <Slab {m} p="kernel" z={5} h={14} d={U.map((x, i) => rr(x - kw[i] / 2, 0, kw[i], 58, 6)).join("")}>
+    {tr.k.map((n, i) => <text class="big" x={U[i]} y="34" text-anchor="middle">{n}</text>)}
+  </Slab>
+  {U.map((x) => <Ray {cam} from={["gate", x, 12]} to={["kernel", x, 12, 19]} />)}
+  <Slab {m} p="gate" d={plate} h={2} tone="clear">
+    <path class="border" d={rr(-155, -70, 310, 140, 5)} />
+    {U.map((x, i) => <g><circle class="hot" cx={x} cy="12" r="6" /><text class="big" x={x} y="46" text-anchor="middle">{calls[i]}</text></g>)}
+  </Slab>
+  {U.map((x) => <Ray {cam} from={["user", x, 12]} to={["gate", x, 12, 2]} />)}
+  <Slab {m} p="user" d={plate} h={5} tone="tint" />
+  <Slab {m} p="user" z={5} h={18} d={rr(-150, -56, 172, 112, 8) + rr(52, -56, 98, 112, 8)}>
+    <path class="ink" d="M-150 -34H22M52 -34H150" />
+    {[-140, -131, -122, 62, 71, 80].map((x) => <circle class="dot" cx={x} cy="-45" r="2.4" />)}
+    <text class="big" x="-138" y="-12">mycalc</text>
+    <text class="big" x="-138" y="10" style="fill:var(--accent)">12 x 4 = 48</text>
+    <path class="thin" d="M-138 28h74M-138 40h48" />
+    <text class="big" x="64" y="-12">mydu</text>
+    <path class="thick" d="M64 4h70M64 18h44M64 32h22" />
+  </Slab>
+</Plate>

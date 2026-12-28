@@ -11,6 +11,9 @@ const generateId = ({ entry }: { entry: string }) => {
   return `${lang}/${slug(basename(entry, extname(entry)))}`;
 };
 
+// Lámina que ilustra la entrada (src/components/plates/index.ts)
+const plate = z.enum(["lcd", "sync", "rows", "seal", "syscalls"]).optional();
+
 const projects = defineCollection({
   loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/projects", generateId }),
   schema: z.object({
@@ -25,6 +28,9 @@ const projects = defineCollection({
     featured: z.boolean().default(false),
     repo: z.string().url().optional(),
     cover: z.string().optional(),
+    plate,
+    // Qué es y qué has conseguido, en una o dos frases: sale en la portada en vez de description
+    summary: z.string().optional(),
     // Los borradores solo se ven con `npm run dev`
     draft: z.boolean().default(false),
   }),
@@ -38,6 +44,7 @@ const notes = defineCollection({
     date: z.coerce.date(),
     kind: z.enum(["apuntes", "paper", "nota"]).default("apuntes"),
     subject: z.string().optional(),
+    plate,
     tags: z.array(z.string()).default([]),
     draft: z.boolean().default(false),
   }),

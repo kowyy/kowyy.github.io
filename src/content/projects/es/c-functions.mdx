@@ -1,0 +1,220 @@
+---
+title: "Llamadas al sistema"
+description: "Qué ocurre cuando un programa en C le pide algo al kernel, cuánto cuesta y qué puede salir mal, con una calculadora y un medidor de disco."
+date: 2026-03-08
+area: "Sistemas"
+stack: ["C", "POSIX"]
+tags: ["sistemas operativos", "linux", "uni"]
+repo: "https://github.com/100525023/ssoo_p1"
+plate: syscalls
+summary: "Una calculadora sin stdio.h y un medidor de disco en C. Qué pasa al cruzar al kernel, cuánto cuesta cada llamada y los errores que no se ven a simple vista."
+---
+
+import Crossing from "../../../components/syscalls/Crossing.astro";
+import Walk from "../../../components/syscalls/Walk.astro";
+import Bars from "../../../components/lab/Bars.astro";
+
+Un programa no puede escribir en la pantalla. Tampoco puede leer un archivo ni saber cuánto ocupa un directorio. Solo puede calcular con su propia memoria y, para todo lo demás, **pedírselo al kernel**.
+
+Para la asignatura de Sistemas Operativos escribí dos programas que hacen esas peticiones a mano. `mycalc` es una calculadora con historial que no usa `stdio.h` ni `string.h`. `mydu` recorre un árbol de directorios y suma lo que ocupa, como `du`. Son pequeños, pero obligan a responder preguntas que `printf` esconde: qué cuesta una llamada, qué significa que escriba *menos* de lo pedido y qué es exactamente el tamaño de un archivo.
+
+## Cruzar la frontera
+
+El procesador tiene niveles de privilegio. El código normal se ejecuta en el anillo 3 y no puede tocar el hardware ni la memoria de otros procesos. El kernel se ejecuta en el anillo 0. La instrucción `syscall` es una puerta entre los dos, y el kernel decide adónde da.
+
+<Crossing lang="es" />
+
+Se puede hacer sin la biblioteca de C. Esto es `write` completo en x86-64:
+
+```c
+static long raw_write(int fd, const void *buf, size_t n) {
+    long ret;
+    __asm__ volatile("syscall"
+                     : "=a"(ret)
+                     : "a"(1L), "D"((long)fd), "S"(buf), "d"(n)
+                     : "rcx", "r11", "memory");
+    return ret;
+}
+```
+
+La última línea avisa al compilador de lo que se pierde. `syscall` machaca `rcx` y `r11` para guardar la dirección de vuelta y las banderas. Si se omite, el programa funciona hasta que el optimizador decide guardar algo importante en uno de esos registros.
+
+### Cuánto cuesta
+
+<Bars log title="Coste de una operación" caption="Escala logarítmica. Medianas en un Intel Core i7-11370H con Linux 7.3, GCC 16.2.1 y -O2."
+  rows={[
+    { label: "Llamar a una función propia", value: 1.3, text: "1,3 ns" },
+    { label: "clock_gettime, resuelta por el vDSO", value: 11.6, text: "11,6 ns" },
+    { label: "getppid, la llamada más simple", value: 73.7, text: "73,7 ns", hot: true },
+    { label: "write de 1 byte a /dev/null", value: 81, text: "81 ns", hot: true },
+  ]} />
+
+Cruzar y volver cuesta más de **50 veces lo que una función**, aunque el kernel no haga casi nada al otro lado. `clock_gettime` se libra porque Linux coloca en la memoria de cada proceso una pequeña biblioteca, el **vDSO**, con los datos del reloj. La hora se lee sin cruzar.
+
+Setenta nanosegundos son poco si se pagan una vez. El problema es pagarlos un millón de veces.
+
+## El historial, byte a byte
+
+`mycalc -b 3` imprime la tercera línea del registro. Sin `fgets`, la primera versión leía de byte en byte y contaba saltos de línea:
+
+```c
+while (read(fd, buf, 1) == 1) {
+    if (current_line == target_line) { /* copy until '\n' */ }
+    else if (buf[0] == '\n') current_line++;
+}
+```
+
+Es correcto y fácil de seguir. También hace **una llamada al sistema por carácter**. Esto cuesta leer un registro de 1 MiB según el tamaño del búfer:
+
+<Bars log title="Leer 1 MiB que ya está en memoria" caption="Escala logarítmica. El archivo ya está en la caché de páginas, así que no interviene el disco: la diferencia es el número de veces que se cruza la frontera."
+  rows={[
+    { label: "1 byte · 1 048 577 llamadas", value: 156.7, text: "156,7 ms", hot: true },
+    { label: "16 bytes · 65 537 llamadas", value: 10, text: "10,0 ms" },
+    { label: "256 bytes · 4 097 llamadas", value: 0.783, text: "0,78 ms" },
+    { label: "4 KiB · 257 llamadas", value: 0.185, text: "0,19 ms" },
+    { label: "64 KiB · 17 llamadas", value: 0.165, text: "0,17 ms" },
+  ]} />
+
+El tiempo se ajusta bien a un modelo de dos términos, para B bytes con un búfer de tamaño b:
+
+$$
+T(b) \approx \frac{B}{b}\,c_{\text{llamada}} + B\,c_{\text{byte}}
+$$
+
+Mientras domina el primero, multiplicar el búfer por cuatro divide el tiempo por cuatro. A partir de 4 KiB manda el segundo, que es copiar y mirar los bytes, y agrandar el búfer ya no sirve. **Esto es lo que hace `stdio` por debajo**: `fgetc` parece leer un carácter, pero lee un bloque y va repartiendo.
+
+La versión con búfer tiene que recordar en qué punto del bloque se quedó, porque una línea puede empezar en uno y terminar en el siguiente:
+
+```c
+static int next_char(struct reader *r) {
+    if (r->pos == r->len) {
+        r->len = read(r->fd, r->buf, sizeof r->buf);
+        r->pos = 0;
+        if (r->len <= 0) return -1;
+    }
+    return (unsigned char)r->buf[r->pos++];
+}
+```
+
+La conversión a `unsigned char` evita un error clásico. Donde `char` tiene signo, el byte `0xFF` valdría −1 y se confundiría con el final del archivo.
+
+## Escribir también puede quedarse a medias
+
+`write` devuelve cuántos bytes ha aceptado, y pueden ser menos de los pedidos. Pasa con el disco casi lleno, con una tubería o si llega una señal a mitad. Mi primera versión lo detectaba y se rendía. Es mejor que ignorarlo, pero deja media línea en el registro. Lo correcto es insistir con el resto:
+
+```c
+static int write_all(int fd, const char *p, size_t n) {
+    while (n > 0) {
+        ssize_t w = write(fd, p, n);
+        if (w < 0) {
+            if (errno == EINTR) continue;   /* interrupted before writing anything */
+            return -1;
+        }
+        p += w;
+        n -= (size_t)w;
+    }
+    return 0;
+}
+```
+
+El registro se abre con `O_APPEND`, y aquí hay un matiz importante. Colocarse al final y escribir son **una sola operación** para el kernel. Con `lseek` seguido de `write`, dos calculadoras a la vez podrían calcular el mismo final y pisarse. Esta garantía vale en un sistema de archivos local; por NFS, no.
+
+Que `write` termine bien tampoco significa que el dato esté en el disco. Está en la memoria del kernel, que lo guardará más tarde. Si se va la luz antes, se pierde. Para esperar al disco hay que llamar a `fsync`, que tarda muchísimo más. En una calculadora no compensa. En una base de datos es imprescindible.
+
+## Los enteros también tienen bordes
+
+Para imprimir un número sin `printf` hay que convertirlo a mano. Para los negativos escribí esto:
+
+```c
+uval = (unsigned int)(-val);
+```
+
+Falla con un único valor. En 32 bits, el entero más pequeño es −2 147 483 648 y su opuesto **no cabe** en un `int`. El desbordamiento con signo es comportamiento indefinido en C. Suele salir bien por casualidad, pero el analizador del compilador lo señala:
+
+```text
+runtime error: negation of -2147483648 cannot be represented in type 'int'
+```
+
+Se arregla restando en aritmética sin signo, que sí está definida: `uval = 0u - (unsigned int)val`.
+
+El mismo número esconde un fallo peor. La calculadora protege la división entre cero, pero no `-2147483648 / -1`. El resultado tampoco cabe, y en x86 el procesador lanza la misma excepción que al dividir entre cero. El kernel la convierte en `SIGFPE` y el programa muere. La comprobación completa es:
+
+```c
+if (b == 0 || (a == INT_MIN && b == -1)) return error;
+```
+
+## Qué es el tamaño de un archivo
+
+`mydu` suma `st_blocks / 2`. El campo cuenta bloques de 512 bytes, así que la mitad son KiB. No usa `st_size`, porque miden cosas distintas:
+
+| Archivo | `st_size` | Bloques asignados |
+| --- | --- | --- |
+| Un texto de 1 byte | 1 byte | Normalmente un bloque completo |
+| Creado con `truncate -s 100M` | 100 MiB | 0 |
+
+El segundo es un **archivo disperso**. El sistema apunta que mide 100 MiB, pero no reserva nada hasta que alguien escriba. Al leerlo devuelve ceros.
+
+### Recorrer el árbol
+
+Un directorio solo se puede sumar después de visitar su contenido. Es un recorrido en **postorden**, y por eso los hijos se imprimen antes que el padre. Avanza paso a paso y fíjate en el total de la raíz antes y después de marcar la casilla.
+
+<Walk lang="es" />
+
+**`mydu` cuenta 2048 KiB donde `du` dice 1024.** Un nombre en un directorio no es un archivo. Es un enlace a un inodo, que es donde están los metadatos y los bloques, y un inodo puede tener varios nombres. Lo comprobé con un archivo de 1 MiB y un enlace duro: el recorrido de `mydu` lo suma dos veces, igual que `du -l`, que lo hace a propósito.
+
+Para corregirlo hay que recordar qué inodos se han visto. El número de inodo solo es único dentro de un sistema de archivos, así que la clave es la pareja con el dispositivo:
+
+```c
+if (st.st_nlink > 1 && !S_ISDIR(st.st_mode)) {
+    if (seen_before(&set, st.st_dev, st.st_ino)) continue;
+}
+```
+
+Consultar `st_nlink` primero evita guardar millones de archivos que solo tienen un nombre.
+
+### Enlaces simbólicos y carreras
+
+El recorrido usa `lstat`, que describe el enlace, y no `stat`, que lo sigue. Con `stat`, un enlace que apunte a un directorio superior metería al programa en un ciclo.
+
+Queda un hueco. Entre que `lstat` dice «es un directorio» y `opendir` lo abre, otro proceso puede haberlo cambiado por un enlace. Para `mydu` significa un número mal. En un programa que borra archivos con permisos de administrador, es una vulnerabilidad conocida, llamada **TOCTOU** (*time of check to time of use*). Se cierra trabajando con descriptores en vez de rutas:
+
+```c
+int fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+```
+
+La comprobación y la apertura son ahora la misma llamada. Y como cada nombre se resuelve desde el directorio padre, desaparece también el límite de 4096 bytes en la ruta, que `mydu` resolvía saltándose lo que no cabía. A cambio hay un descriptor abierto por nivel de profundidad.
+
+`readdir`, por cierto, no hace una llamada por entrada. Pide lotes con `getdents64` y los reparte, como `fgetc`. Lo caro del recorrido es el `lstat` de cada archivo.
+
+## Guardar registros de tamaño fijo
+
+Cada resultado se añade a un archivo binario:
+
+```c
+typedef struct {
+    long size;
+    char path[4096];
+} DirHistoryRecord;
+```
+
+Al tener tamaño fijo, el registro k está en la posición `k · 4104` y se puede leer sin pasar por los anteriores. El precio es que guardar `./src` ocupa 4104 bytes. Con 10 000 directorios son 39 MiB para unos cientos de kilobytes útiles.
+
+`strncpy` rellena con ceros todo lo que sobra. Suele criticarse por lento, pero aquí evita un problema serio: sin ese relleno, `write` guardaría en el disco lo que hubiera en la pila en ese momento.
+
+El formato tampoco es portable. `long` ocupa 8 bytes en Linux de 64 bits y 4 en Windows, y el orden de los bytes depende del procesador. Hoy guardaría la longitud y después la ruta, con enteros de tamaño explícito y un número de versión al principio.
+
+## Para probarlo
+
+[Descargar el programa de medición](/code/syscalls/syscall_probe.c). Solo funciona en Linux x86-64.
+
+```bash
+gcc -O2 -Wall -Wextra syscall_probe.c -o syscall_probe
+./syscall_probe
+```
+
+Para ver las llamadas de cualquier programa, `strace -c ./mydu .` las cuenta y `strace ./mycalc 5 + 10` las muestra una a una.
+
+- [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html), registros y convenciones por arquitectura
+- [vdso(7)](https://man7.org/linux/man-pages/man7/vdso.7.html)
+- [write(2)](https://man7.org/linux/man-pages/man2/write.2.html), con las garantías de escritura parcial y `O_APPEND`
+- [inode(7)](https://man7.org/linux/man-pages/man7/inode.7.html)
